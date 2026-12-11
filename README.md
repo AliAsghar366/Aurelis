@@ -1,5 +1,12 @@
 # AURELIS — the intelligent operating system for AI companies
 
+**Solution by Logan's Legion**
+
+| Role | Name |
+|---|---|
+| Tech Lead | Ali Asghar |
+| Non-Tech Lead | Hammad Ahmed |
+
 Hackathon MVP built from the *AURELIS Project Blueprint* (founder: Ali Asghar). Demo company: **NUVIO AI** (fictional).
 The seeded workspace (people, customers, projects, finances) is fictional sample data created for the hackathon; the UI shows it without
 "demo" labels for a clean presentation, and this note is the disclosure. "AURELIS" is a working name; trademark/domain not verified.
@@ -7,6 +14,8 @@ The seeded workspace (people, customers, projects, finances) is fictional sample
 ![Command Center](docs/screenshot-overview.png)
 
 Full feature catalogue: **[docs/FEATURES.md](docs/FEATURES.md)** (also in-app under *Platform → Features & AWS Architecture*).
+
+![Digital Twin](docs/screenshot-digital-twin.png)
 
 ## What works (real, connected flows)
 **Digital Twin** — the Business Execution Graph (blueprint §4.1) rendered live from stored records: skills → people → projects →
@@ -26,6 +35,20 @@ invoice inbox (extraction → reviewed draft) · PKR/USD display toggle.
 UI: **AWS glass theme** — white canvas with soft orange/blue light, frosted-glass sidebar, tabs and status markers, blue glass cards, squid-ink (#232F3E) top bar with an orange smile accent, Manrope typeface, Lucide icons, unDraw illustrations on every page and official AWS architecture icons (credits in `frontend/assets/CREDITS.md`).
 Multi-team workspaces and inbound integration connectors (accounting, HRIS, Git, ticketing) are built. Urdu/voice input is out of scope.
 
+### Approvals, delivery and AI
+![Approval Centre](docs/screenshot-approvals.png)
+![Commitment check](docs/screenshot-commitment.png)
+![Project board](docs/screenshot-project.png)
+![AI Engineering](docs/screenshot-ai.png)
+
+### People, risk, teams and integrations
+![Hiring pipeline](docs/screenshot-hiring.png)
+![Risk & Compliance](docs/screenshot-compliance.png)
+![Teams](docs/screenshot-teams.png)
+![Integrations](docs/screenshot-integrations.png)
+
+Guided video for every module: **[docs/videos](docs/videos/README.md)**.
+
 ## Run
 ```bash
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
@@ -44,6 +67,8 @@ Reset the workspace: Administration → Policies → *Reset workspace* (founder)
 5. Persona **Zain Abbas (HR)** → Workforce → approve Bilal Raza's pending leave → persona **Sara** → Approval Centre shows the capacity review (tasks reassigned on approve). Re-run the Meridian check: recommendation becomes *reschedule*.
 6. Founder → **Digital Twin** → click Bilal Raza → see the two projects and customers that depend on him, in-house cover, and run the what-if (uncovered hours, billing at risk).
 7. Founder → Overview; Administration → Audit trail (chain verified).
+
+![Features & AWS architecture](docs/screenshot-aws-architecture.png)
 
 ## Configuration
 | Variable | Purpose |
