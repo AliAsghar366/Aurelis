@@ -19,21 +19,29 @@ logging.basicConfig(level=logging.INFO)
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
 
+def init_db() -> None:
+    """Create tables and load the starting workspace once (safe to call repeatedly)."""
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        empty = db.scalar(select(m.User).limit(1)) is None
+    if empty:
+        from .seed import seed_database
+        seed_database(reset=False)
+        log.info("Seeded initial workspace data")
+
+
 def create_app() -> FastAPI:
-    os.makedirs("data", exist_ok=True)
+    try:
+        os.makedirs("data", exist_ok=True)
+    except OSError:  # read-only filesystem (e.g. Vercel); the database then lives in /tmp
+        pass
     app = FastAPI(title="AURELIS", description="Intelligent operating system for AI companies")
     app.include_router(router)
     app.include_router(extra_router)
 
     @app.on_event("startup")
     def _startup():
-        Base.metadata.create_all(engine)
-        with SessionLocal() as db:
-            empty = db.scalar(select(m.User).limit(1)) is None
-        if empty:
-            from .seed import seed_database
-            seed_database(reset=False)
-            log.info("Seeded initial workspace data")
+        init_db()
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):
@@ -50,3 +58,5 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+if os.environ.get("VERCEL"):  # serverless: lifespan hooks may not run, so prepare the database on load
+    init_db()

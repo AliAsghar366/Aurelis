@@ -4,6 +4,7 @@ Configuration, first match wins:
   AURELIS_DB_URL       full SQLAlchemy URL (e.g. postgresql+psycopg://user:pass@host:5432/aurelis)
   AURELIS_DB_SECRET    JSON {"username", "password"} as stored by RDS in AWS Secrets Manager, combined with
                        AURELIS_DB_HOST, AURELIS_DB_PORT (5432) and AURELIS_DB_NAME (aurelis); TLS is required
+  on Vercel            sqlite:////tmp/aurelis.db (temporary; use AURELIS_DB_URL for lasting data)
   otherwise            sqlite:///./data/aurelis.db
 """
 import json
@@ -22,6 +23,8 @@ def _db_url() -> str:
         return (f"postgresql+psycopg://{quote_plus(s['username'])}:{quote_plus(s['password'])}"
                 f"@{os.environ['AURELIS_DB_HOST']}:{os.environ.get('AURELIS_DB_PORT', '5432')}"
                 f"/{os.environ.get('AURELIS_DB_NAME', 'aurelis')}?sslmode=require")
+    if os.environ.get("VERCEL"):  # Vercel Functions: only /tmp is writable; data lives per instance
+        return "sqlite:////tmp/aurelis.db"
     return "sqlite:///./data/aurelis.db"
 
 

@@ -1,0 +1,9 @@
+.venv
+data
+docs
+tests
+scripts
+infra
+Dockerfile
+*.db
+**/__pycache__
