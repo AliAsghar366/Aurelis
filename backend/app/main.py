@@ -64,6 +64,8 @@ def _add_missing_columns() -> None:
             db.commit()
 
 
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
+       "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 _ready = {"done": False}
 _init_lock = threading.Lock()
 
@@ -80,7 +82,9 @@ def create_app() -> FastAPI:
         os.makedirs("data", exist_ok=True)
     except OSError:  # read-only filesystem (e.g. Vercel); the database then lives in /tmp
         pass
-    app = FastAPI(title="AURELIS", description="Intelligent operating system for AI companies")
+    public = bool(os.environ.get("VERCEL"))  # no interactive API docs or schema on the public site
+    app = FastAPI(title="AURELIS", description="Intelligent operating system for AI companies",
+                  docs_url=None if public else "/docs", redoc_url=None if public else "/redoc", openapi_url=None if public else "/openapi.json")
     app.include_router(router)
     app.include_router(extra_router)
     app.include_router(teams_router)
@@ -95,7 +99,15 @@ def create_app() -> FastAPI:
         set_request_token(request.headers.get("x-vercel-oidc-token"))
         if os.environ.get("VERCEL") and not _ready["done"] and request.url.path.startswith("/api"):
             await run_in_threadpool(init_db_once)
-        return await call_next(request)
+        resp = await call_next(request)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        resp.headers.setdefault("Content-Security-Policy", CSP)
+        if request.url.path.startswith("/api"):
+            resp.headers.setdefault("Cache-Control", "no-store")
+        return resp
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):

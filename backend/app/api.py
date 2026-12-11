@@ -1024,7 +1024,7 @@ def audit_verify(actor: Actor = Depends(require("view.admin")), db: Session = De
 
 
 @router.post("/admin/export")
-def export_audit(actor: Actor = Depends(require("view.admin")), db: Session = Depends(get_db)):
+def export_audit(actor: Actor = Depends(require("view.admin", signed_in=True)), db: Session = Depends(get_db)):
     """Write the full hash-chained audit trail to Amazon S3 (encrypted) and return a 15-minute download link."""
     bucket = os.environ.get("AURELIS_EXPORT_BUCKET")
     if not bucket or not aws_enabled():
@@ -1126,7 +1126,7 @@ class SettingIn(BaseModel):
 
 
 @router.post("/admin/settings")
-def admin_settings(body: SettingIn, actor: Actor = Depends(require("view.admin")), db: Session = Depends(get_db)):
+def admin_settings(body: SettingIn, actor: Actor = Depends(require("view.admin", signed_in=True)), db: Session = Depends(get_db)):
     if actor.role != "founder":
         raise HTTPException(403, "Only the founder can change policy settings")
     d = body.model_dump(exclude_none=True)
@@ -1138,7 +1138,7 @@ def admin_settings(body: SettingIn, actor: Actor = Depends(require("view.admin")
 
 
 @router.post("/admin/reset")
-def admin_reset(actor: Actor = Depends(require("view.admin")), db: Session = Depends(get_db)):
+def admin_reset(actor: Actor = Depends(require("view.admin", signed_in=True)), db: Session = Depends(get_db)):
     if actor.role != "founder":
         raise HTTPException(403, "Only the founder can reset the demo")
     from .seed import seed_database

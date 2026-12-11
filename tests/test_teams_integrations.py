@@ -64,3 +64,21 @@ def test_pause_rotate_test(as_, client):
     assert client.post(url, json={"event": "push"}, headers=h).status_code == 401
     assert client.post(url, json={"event": "push"}, headers={"X-Integration-Token": new}).status_code == 202
     assert as_("hr", "GET", "/api/integrations").status_code == 403
+
+
+def test_security_headers(client):
+    r = client.get("/api/meta")
+    assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
+    assert "script-src 'self'" in r.headers["content-security-policy"] and r.headers["cache-control"] == "no-store"
+    assert "frame-ancestors 'none'" in client.get("/").headers["content-security-policy"]
+
+
+def test_demo_accounts_cannot_do_dangerous_things_when_signin_is_on(as_, monkeypatch):
+    monkeypatch.setenv("AURELIS_COGNITO_CLIENT_ID", "x")
+    assert as_("founder", "POST", "/api/admin/reset").status_code == 403
+    assert as_("founder", "POST", "/api/admin/export").status_code == 403
+    assert as_("founder", "POST", "/api/admin/settings", json={}).status_code == 403
+    assert as_("founder", "POST", "/api/integrations", json={"kind": "git", "name": "GitHub"}).status_code == 403
+    assert as_("founder", "GET", "/api/dashboard").status_code == 200  # reading and normal work stay available
+    monkeypatch.delenv("AURELIS_COGNITO_CLIENT_ID")
+    assert as_("founder", "POST", "/api/integrations", json={"kind": "git", "name": "GitHub"}).status_code == 201

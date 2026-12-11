@@ -66,7 +66,8 @@ def has_perm(role: str, perm: str) -> bool:
 
 
 class Actor:
-    def __init__(self, user: m.User):
+    def __init__(self, user: m.User, demo: bool = False):
+        self.demo = demo  # True when chosen through the public role switcher rather than a signed-in session
         self.user = user
         self.id = user.id
         self.name = user.name
@@ -97,13 +98,19 @@ def current_actor(x_persona: Optional[str] = Header(default=None), authorization
         raise HTTPException(401, "Unknown persona.")
     if user.email and auth.enabled():
         raise HTTPException(401, "This account signs in with its password.")
-    return Actor(user)
+    return Actor(user, demo=True)
 
 
-def require(perm: str) -> Callable:
+def require(perm: str, signed_in: bool = False) -> Callable:
+    """signed_in=True marks operations the public demo accounts may not perform once real sign-in is connected:
+    anyone can pick a demo role, so they must never reset data, change policy, export, or mint integration tokens."""
     def dep(actor: Actor = Depends(current_actor)) -> Actor:
         if not has_perm(actor.role, perm):
             raise HTTPException(403, f"Role '{actor.role}' lacks permission '{perm}'.")
+        if signed_in and actor.demo:
+            from .services import auth
+            if auth.enabled():
+                raise HTTPException(403, "Demo accounts cannot do this. Sign in with your own account.")
         return actor
     return dep
 

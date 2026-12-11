@@ -133,7 +133,7 @@ def integrations(actor: Actor = Depends(require("view.admin")), db: Session = De
 
 
 @router.post("/integrations", status_code=201)
-def create_integration(body: IntegrationIn, actor: Actor = Depends(require("integration.write")), db: Session = Depends(get_db)):
+def create_integration(body: IntegrationIn, actor: Actor = Depends(require("integration.write", signed_in=True)), db: Session = Depends(get_db)):
     token = "aur_" + secrets.token_urlsafe(32)
     i = m.Integration(kind=body.kind, name=body.name.strip(), token_hash=_hash(token))
     db.add(i)
@@ -144,7 +144,7 @@ def create_integration(body: IntegrationIn, actor: Actor = Depends(require("inte
 
 
 @router.post("/integrations/{iid}/rotate")
-def rotate_integration(iid: int, actor: Actor = Depends(require("integration.write")), db: Session = Depends(get_db)):
+def rotate_integration(iid: int, actor: Actor = Depends(require("integration.write", signed_in=True)), db: Session = Depends(get_db)):
     i = db.get(m.Integration, iid)
     if not i:
         raise HTTPException(404, "Integration not found")
@@ -156,7 +156,7 @@ def rotate_integration(iid: int, actor: Actor = Depends(require("integration.wri
 
 
 @router.patch("/integrations/{iid}")
-def set_integration_status(iid: int, body: StatusIn, actor: Actor = Depends(require("integration.write")), db: Session = Depends(get_db)):
+def set_integration_status(iid: int, body: StatusIn, actor: Actor = Depends(require("integration.write", signed_in=True)), db: Session = Depends(get_db)):
     i = db.get(m.Integration, iid)
     if not i:
         raise HTTPException(404, "Integration not found")
@@ -208,7 +208,7 @@ async def webhook(iid: int, request: Request, x_integration_token: Optional[str]
 
 
 @router.post("/integrations/{iid}/test")
-def test_integration(iid: int, actor: Actor = Depends(require("integration.write")), db: Session = Depends(get_db)):
+def test_integration(iid: int, actor: Actor = Depends(require("integration.write", signed_in=True)), db: Session = Depends(get_db)):
     """Sends a sample event through the same path a webhook takes (no invoice is changed)."""
     i = db.get(m.Integration, iid)
     if not i:
