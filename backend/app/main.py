@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import threading
-from sqlalchemy.exc import DataError as SADataError, TimeoutError as SATimeout
+from sqlalchemy.exc import DataError as SADataError, TimeoutError as SATimeout, OperationalError as SAOperational
 
 from sqlalchemy import select, text
 from starlette.concurrency import run_in_threadpool
@@ -110,9 +110,10 @@ def create_app() -> FastAPI:
             resp.headers.setdefault("Cache-Control", "no-store")
         return resp
 
+    @app.exception_handler(SAOperational)
     @app.exception_handler(SATimeout)
-    async def _busy(request: Request, exc: SATimeout):
-        log.warning("Connection pool exhausted on %s", request.url.path)  # overload: say so quickly instead of hanging
+    async def _busy(request: Request, exc: Exception):
+        log.warning("Database busy or unavailable on %s: %s", request.url.path, type(exc).__name__)  # overload: say so quickly instead of hanging
         return JSONResponse({"detail": "The server is busy. Please retry in a moment."}, status_code=503, headers={"Retry-After": "2"})
 
     @app.exception_handler(OverflowError)

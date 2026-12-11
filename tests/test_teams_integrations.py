@@ -89,3 +89,13 @@ def test_task_patch_rejects_nulls_and_huge_ids(as_):
     assert as_("ops", "PATCH", "/api/tasks/1", json={"title": ""}).status_code == 422
     assert as_("ops", "PATCH", "/api/tasks/1", json={"priority": None}).status_code == 422
     assert as_("ops", "GET", "/api/projects/99999999999999999999").status_code in (404, 422)
+
+
+def test_database_overload_answers_503_not_500(client, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+    from backend.app import api
+    def boom(*a, **k):
+        raise OperationalError("select", {}, Exception("FATAL: remaining connection slots are reserved"))
+    monkeypatch.setattr(api, "get_setting", boom)
+    r = client.get("/api/meta")
+    assert r.status_code == 503 and r.headers["retry-after"] == "2"

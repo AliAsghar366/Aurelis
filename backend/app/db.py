@@ -50,7 +50,7 @@ if DB_URL.startswith("sqlite"):
     def _fk_on(dbapi_conn, _):  # enforce foreign keys (blueprint: data integrity)
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
 elif DB_URL == "postgresql+psycopg://":  # RDS via Secrets Manager (Vercel)
-    engine = create_engine(DB_URL, creator=_rds_connect, pool_pre_ping=True, pool_size=3, max_overflow=4, pool_recycle=600, pool_timeout=8)
+    engine = create_engine(DB_URL, creator=_rds_connect, pool_pre_ping=True, pool_size=2, max_overflow=2, pool_recycle=120, pool_timeout=8)  # each serverless instance holds few connections; RDS micro has ~100 slots
 else:
     engine = create_engine(DB_URL, pool_pre_ping=True, pool_size=10, max_overflow=10, pool_recycle=1800, pool_timeout=8)
 
