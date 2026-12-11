@@ -14,7 +14,7 @@ import time
 import boto3
 from botocore.config import Config
 
-REGION = os.environ.get("AWS_REGION", "ap-southeast-2")
+REGION = os.environ.get("AURELIS_AWS_REGION") or os.environ.get("AWS_REGION", "ap-southeast-2")
 _token: contextvars.ContextVar = contextvars.ContextVar("vercel_oidc_token", default=None)
 _last_token = {"value": None}          # most recent token seen (valid ~1h); used by lazy DB connects
 _lock = threading.Lock()

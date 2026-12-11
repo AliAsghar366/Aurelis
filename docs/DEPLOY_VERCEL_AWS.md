@@ -27,7 +27,7 @@ Amazon Cognito stays on the roadmap. Judges use the role switcher, so nobody nee
    ```
    This takes about 10 minutes, mostly for RDS.
 2. Copy the stack outputs into the Vercel project's **Production** environment variables:
-   `AURELIS_AWS_ENABLED=1`, `AWS_REGION=ap-southeast-2`, `AURELIS_AWS_STACK=aurelis`,
+   `AURELIS_AWS_ENABLED=1`, `AURELIS_AWS_REGION=ap-southeast-2`, `AURELIS_AWS_STACK=aurelis`,
    `AURELIS_AWS_ROLE_ARN` (RoleArn), `AURELIS_DB_HOST` (DbHost), `AURELIS_DB_SECRET_ARN` (DbSecretArn),
    `AURELIS_INTERNAL_SECRET_ARN` (InternalSecretArn), `AURELIS_EVENT_BUS` (EventBusName),
    `AURELIS_EXPORT_BUCKET` (ExportBucket), `AURELIS_BEDROCK_MODEL` (BedrockModelId).
@@ -54,7 +54,7 @@ Each AWS service switches on by its own setting, so Bedrock works alone. On Verc
 | Variable | Value |
 |---|---|
 | `AURELIS_AWS_ENABLED` | `1` |
-| `AWS_REGION` | `ap-southeast-2` |
+| `AURELIS_AWS_REGION` | `ap-southeast-2` (Vercel reserves `AWS_REGION`) |
 | `AURELIS_AWS_ROLE_ARN` | the `aurelis-vercel` role (IAM trusts the Vercel OIDC token; no keys are stored) |
 | `AURELIS_BEDROCK_MODEL` | `apac.amazon.nova-lite-v1:0` |
 
