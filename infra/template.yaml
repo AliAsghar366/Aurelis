@@ -1,0 +1,20 @@
+# UNTESTED sample (SAM/CloudFormation): EventBridge rule -> Lambda -> AURELIS API callback.
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  ApiUrl: {Type: String}
+  InternalSecret: {Type: String, NoEcho: true}
+Resources:
+  CapacityFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.lambda_handler
+      Runtime: python3.12
+      CodeUri: lambda_capacity/
+      Timeout: 15
+      Environment: {Variables: {AURELIS_API_URL: !Ref ApiUrl, AURELIS_INTERNAL_SECRET: !Ref InternalSecret}}
+      Events:
+        Absence:
+          Type: EventBridgeRule
+          Properties:
+            Pattern: {source: [aurelis.app], detail-type: [leave.approved]}
