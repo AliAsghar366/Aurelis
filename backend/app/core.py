@@ -22,23 +22,24 @@ def today() -> date:
 
 # ---------------------------------------------------------------- RBAC
 VIEWS = ["overview", "twin", "bi", "projects", "workforce", "ai", "research", "ops", "crm",
-         "finance", "growth", "automation", "knowledge", "admin"]
+         "finance", "growth", "automation", "knowledge", "admin", "hr", "compliance"]
 
 ROLE_PERMS: dict[str, set[str]] = {
     "founder": {"*"},
     "ops": {"notes.write", "view.twin", "view.overview", "view.bi", "view.projects", "view.workforce", "view.ops", "view.crm",
             "view.automation", "view.knowledge", "view.ai",
             "project.write", "task.write", "allocation.confirm", "ops.write", "workflow.write",
-            "simulate", "ai.assist", "commitment.read", "knowledge.write"},
+            "simulate", "ai.assist", "commitment.read", "knowledge.write",
+            "view.hr", "view.compliance", "compliance.write", "strategy.write"},
     "ai_lead": {"notes.write", "view.twin", "view.overview", "view.projects", "view.ai", "view.research", "view.knowledge",
                 "view.workforce", "view.crm",
                 "task.write", "ai.write", "compute.write", "ai.assist", "knowledge.write", "commitment.read"},
     "researcher": {"notes.write", "view.overview", "view.research", "view.ai", "view.projects", "view.knowledge",
                    "research.write", "task.write", "knowledge.write"},
     "hr": {"notes.write", "view.overview", "view.workforce", "view.knowledge", "view.projects",
-           "people.write", "knowledge.write"},
+           "people.write", "knowledge.write", "view.hr", "view.compliance"},
     "finance": {"notes.write", "view.twin", "view.overview", "view.bi", "view.finance", "view.projects", "view.crm", "view.knowledge",
-                "finance.write", "simulate", "commitment.read", "compute.write"},
+                "finance.write", "simulate", "commitment.read", "compute.write", "view.compliance", "compliance.write", "view.ops"},
     "growth": {"notes.write", "view.twin", "view.overview", "view.bi", "view.crm", "view.growth", "view.knowledge", "view.projects",
                "crm.write", "commitment.request", "commitment.read", "message.draft", "growth.write",
                "ai.assist", "knowledge.write"},
@@ -54,6 +55,8 @@ APPROVAL_ROLES: dict[str, set[str]] = {
     "customer_message": {"founder"},
     "model_release": {"ai_lead", "founder"},
     "workflow_activation": {"ops", "founder"},
+    "hr_action": {"founder"},            # rejecting applicants, hiring / employment-status changes
+    "purchase_order": {"finance", "founder"},
 }
 
 
@@ -133,6 +136,7 @@ DEFAULT_SETTINGS = {
     "utilization_target": {"value": 0.85},
     "min_margin_pct": {"value": 12},
     "spend_approval_threshold_usd": {"value": 0},  # any purchase needs approval (0 = always)
+    "pkr_per_usd": {"value": 280},  # display rate for PKR views (configurable; not a live FX feed)
 }
 
 

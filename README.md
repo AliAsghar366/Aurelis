@@ -18,16 +18,20 @@ allocation · Kanban (drag & drop, dependencies) + Gantt · workforce capacity &
 compute economics (usage × rate) with budget guard · finance/runway · model/eval/deployment views · research pipeline ·
 automation studio (natural language → reviewable workflow, dry-run, activation approval) · resilience simulator (read-only) ·
 hash-chained audit trail · Ctrl+K palette · AI command bar · sticky-note planning board (ideas / risks / retro) ·
-Investor Readiness Center (verified / estimated / missing flags) · AI Incident & Reliability Center · Prompt Registry with a release gate.
-UI: **AWS glass theme** — white canvas with soft orange/blue light, frosted-glass sidebar, tabs and status markers, blue glass cards, squid-ink (#232F3E) top bar with an orange smile accent, Inter typeface, Lucide icons, unDraw illustrations on every page and official AWS architecture icons (credits in `frontend/assets/CREDITS.md`).
-Planned/roadmap only: remaining domains (see blueprint §5, §15), attendance/onboarding/hiring workflows, Urdu/voice input, document extraction, PKR display.
+Investor Readiness Center (verified / estimated / missing flags) · AI Incident & Reliability Center · Prompt Registry with a release gate ·
+**People & HR** (attendance & shifts, onboarding, training → skill levels, hiring with founder approval) · **procurement & inventory**
+(POs approved by Finance, receiving updates stock + expenses) · **Risk & Compliance** (risk heat map, evidence-backed tasks, contracts &
+obligations, access reviews, retention dry run) · strategic objectives with live key results · policy acknowledgements ·
+invoice inbox (extraction → reviewed draft) · PKR/USD display toggle.
+UI: **AWS glass theme** — white canvas with soft orange/blue light, frosted-glass sidebar, tabs and status markers, blue glass cards, squid-ink (#232F3E) top bar with an orange smile accent, Manrope typeface, Lucide icons, unDraw illustrations on every page and official AWS architecture icons (credits in `frontend/assets/CREDITS.md`).
+Roadmap: single sign-on (Cognito), multi-team workspaces, external integrations (accounting, HRIS, Git, ticketing). Urdu/voice input is out of scope.
 
 ## Run
 ```bash
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 uvicorn backend.app.main:app --port 8000      # auto-seeds data/aurelis.db on first start
 open http://localhost:8000
-pytest -q                                     # 49 tests: commitment logic, permissions, approval gates, audit, simulator, twin, sprints, timesheets, features
+pytest -q                                     # 63 tests: commitment logic, permissions, approval gates, audit, simulator, twin, sprints, timesheets, HR, procurement, compliance, invoices, features
 scripts/e2e.sh [shots/]                       # browser smoke: 8 roles × every page & tab in Chromium, fails on any console/HTTP error
 ```
 Reset the workspace: Administration → Policies → *Reset workspace* (founder) or `python -m backend.app.seed`.

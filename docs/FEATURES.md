@@ -13,18 +13,22 @@ The same catalogue is served by `GET /api/features` (`backend/app/features.py`) 
 | 5 | Business Intelligence | Live | Revenue by month, customer and project economics | Command → Business Intelligence |
 | 6 | Projects & Tasks | Live | Project creation from an approved opportunity, Gantt with today marker, 2-week sprint plan, drag-and-drop Kanban with dependencies, skill-aware allocation with confirm step | Delivery → Projects & Tasks |
 | 7 | Workforce & Capacity | Live | Weekly utilisation from hours, approved leave and confirmed assignments; leave approval emits an absence event → automatic capacity review; weekly timesheets with validated logging (≤12 h/entry, ≤16 h/day, no future days) | Delivery → Workforce |
-| 8 | Operations & Vendors | Live | Vendor contracts with renewal flags, operational checklist | Delivery → Operations & Vendors |
+| 8 | Operations & Vendors | Live | Vendor contracts with renewal flags, operational checklist; inventory with reorder levels; purchase orders approved by Finance — receiving updates stock and books the expense | Delivery → Operations & Vendors |
 | 9 | AI Engineering | Live | Model registry, versions, eval gates, deployments & SLA, datasets with lineage, Compute Budget Guard (alerts only), compute cost per customer vs. revenue | AI → AI Engineering |
 | 10 | Incidents & Prompt Registry | Live | Incident timelines with status updates; prompt versions promoted only with ≥10 test cases and ≥90 % pass rate | AI → AI Engineering → Incidents & prompts |
 | 11 | Research Lab | Live | Hypothesis → experiment → finding → prototype → review → handoff, reproducibility required before review | AI → Research Lab |
 | 12 | Customers & CRM | Live | Pipeline, AI-drafted plans and quotes (labelled as AI drafts, never auto-sent), Customer 360 | Business → Customers & CRM |
-| 13 | Finance & Investor Readiness | Live | Run-rate, runway, project economics, expenses; investor snapshot marking every figure verified / estimated / missing; growth from complete months only | Business → Finance |
+| 13 | Finance & Investor Readiness | Live | Run-rate, runway, project economics, expenses; investor snapshot marking every figure verified / estimated / missing; growth from complete months only; invoice inbox (rule-based extraction → reviewed draft → expense; nothing saved without a person); PKR/USD display toggle with an admin-set rate | Business → Finance |
 | 14 | Growth & Marketing | Live | Funnel by stage and value, campaign ROI, revenue concentration | Business → Growth & Marketing |
 | 15 | Automation Studio | Live | Plain English → reviewable, editable workflow, dry-run preview, activation via approval; customer-facing and spend steps always gated | Intelligence → Automation Studio |
-| 16 | Knowledge & Strategy | Live | Resilience simulator (read-only, rolled back), shared sticky-note planning board, organisational memory search | Intelligence → Knowledge & Strategy |
+| 16 | Knowledge & Strategy | Live | Strategic objectives with key results (live KRs computed from records), policy library with acknowledgements, resilience simulator (read-only, rolled back), shared sticky-note planning board, organisational memory search | Intelligence → Knowledge & Strategy |
+| 17a | People & HR | Live | Attendance and shift coverage, onboarding checklists, training plans that raise recorded skill levels, hiring pipeline — hire/reject always needs founder approval | Delivery → People & HR |
+| 17b | Risk & Compliance | Live | Risk register with heat map, evidence-backed compliance tasks, contracts and obligations with renewal alerts, access reviews, data-retention dry run | Intelligence → Risk & Compliance |
 | 17 | Administration & Governance | Live | Backend RBAC for 8 roles, SHA-256 hash-chained audit with verification, autonomy modes, policy settings, event-bus inspector | Intelligence → Administration |
 | 18 | AURELIS Assistant | Live | Command bar (questions, workflow drafts), Ctrl+K palette across all records; template provider locally, Amazon Bedrock in AWS mode | Top bar |
 | 19 | Single sign-on | Roadmap | Amazon Cognito replacing the role switcher | — |
+| 20 | Multi-team workspaces | Roadmap | Separate data scopes per business unit or client team | — |
+| 21 | External integrations | Roadmap | Accounting, HRIS, Git and ticketing connectors feeding the event bus | — |
 
 ## AWS architecture
 

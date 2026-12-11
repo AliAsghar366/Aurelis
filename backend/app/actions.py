@@ -124,3 +124,50 @@ def capacity_review_on_leave(db: Session, ev: m.BusEvent):
                       "rationale": "Deterministic: substitutes ranked by skill match and available hours in the window.",
                       "rule": "Reassign only when substitute has >=50% of the task's hours free."},
                      "leave", leave.id, "system")
+
+
+# ------------------------------------------------------------------ HR & procurement gates
+ONBOARDING_TEMPLATE = [("Laptop, accounts and access provisioned", "ops", 0), ("Sign contract and policy acknowledgements", "hr", 1),
+                       ("Security & data-handling training", "hr", 3), ("Meet the team and assigned buddy", "ops", 3),
+                       ("First project allocation reviewed", "ops", 7), ("30-day check-in", "hr", 30)]
+
+
+@executor("hr_action")
+def _hr_action(db: Session, ap: m.Approval, actor):
+    c = db.get(m.Candidate, ap.entity_id)
+    action = ap.payload["action"]
+    if action == "reject":
+        c.stage = "rejected"
+        audit(db, actor.label, "candidate.rejected", "candidate", c.id, {"reason": ap.payload.get("reason", "")})
+        return {"candidate_id": c.id, "stage": c.stage}
+    # hire: create the employee record and a dated onboarding checklist
+    e = m.Employee(name=c.name, title=c.role, department_id=c.department_id, skills=c.skills or {},
+                   hourly_cost_usd=c.expected_hourly_usd, status="active")
+    db.add(e)
+    db.flush()
+    start = today()
+    for title, role, offset in ONBOARDING_TEMPLATE:
+        db.add(m.OnboardingItem(employee_id=e.id, title=title, owner_role=role, due=start + timedelta(days=offset)))
+    c.stage = "hired"
+    audit(db, actor.label, "employee.hired", "employee", e.id, {"candidate_id": c.id, "title": c.role})
+    return {"candidate_id": c.id, "employee_id": e.id, "onboarding_items": len(ONBOARDING_TEMPLATE)}
+
+
+@rejector("hr_action")
+def _hr_action_rej(db, ap, actor):
+    audit(db, actor.label, "hr_action.declined", "candidate", ap.entity_id, {"action": ap.payload.get("action")})
+
+
+@executor("purchase_order")
+def _po(db: Session, ap: m.Approval, actor):
+    po = db.get(m.PurchaseOrder, ap.entity_id)
+    po.status = "approved"
+    audit(db, actor.label, "purchase_order.approved", "purchase_order", po.id, {"total_usd": po.total_usd})
+    return {"purchase_order_id": po.id, "status": po.status}
+
+
+@rejector("purchase_order")
+def _po_rej(db, ap, actor):
+    po = db.get(m.PurchaseOrder, ap.entity_id)
+    if po and po.status == "pending":
+        po.status = "rejected"

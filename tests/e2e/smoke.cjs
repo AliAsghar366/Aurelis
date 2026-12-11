@@ -4,7 +4,7 @@
 const { chromium } = require("playwright");
 const BASE = process.env.BASE || "http://127.0.0.1:8000";
 const SHOTS = process.argv[2] || "";
-const ROUTES = ["overview", "twin", "approvals", "bi", "projects", "workforce", "ops", "ai", "research", "crm", "finance", "growth", "automation", "strategy", "admin", "features"];
+const ROUTES = ["overview", "twin", "approvals", "bi", "projects", "workforce", "hr", "ops", "ai", "research", "crm", "finance", "growth", "automation", "strategy", "compliance", "admin", "features"];
 const PERSONAS = { 1: "founder", 2: "ops", 3: "ai_lead", 4: "researcher", 5: "hr", 6: "finance", 7: "growth", 8: "cs" };
 
 (async () => {

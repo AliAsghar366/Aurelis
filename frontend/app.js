@@ -2,10 +2,10 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const usd = v => v == null ? "n/a" : (v < 0 ? "−$" : "$") + Math.abs(Math.round(v)).toLocaleString();
+const usd = v => { if (v == null) return "n/a"; const pk = state.ccy === "PKR" && state.meta, x = pk ? v * state.meta.pkr_per_usd : v; return (x < 0 ? "−" : "") + (pk ? "Rs " : "$") + Math.abs(Math.round(x)).toLocaleString(); };
 const pct = v => v == null ? "n/a" : (v * 100).toFixed(0) + "%";
 const num = (v, d = 1) => v == null ? "n/a" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d });
-const state = { persona: localStorage.getItem("persona") || "1", me: null, meta: null, route: "overview", params: {}, personas: [] };
+const state = { ccy: localStorage.getItem("ccy") || "USD", persona: localStorage.getItem("persona") || "1", me: null, meta: null, route: "overview", params: {}, personas: [] };
 
 async function api(method, url, body) {
   const res = await fetch("/api" + url, { method, headers: { "Content-Type": "application/json", "X-Persona": state.persona }, body: body ? JSON.stringify(body) : undefined });
@@ -54,16 +54,16 @@ const healthDot = h => `<span class="dot ${h}"></span>${h}`;
 const NAV = [
   ["§Command"], ["overview", "Founder Command Center", "layout-dashboard", "view.overview"], ["twin", "Digital Twin", "network", "view.twin"], ["approvals", "Approval Centre", "badge-check", null],
   ["bi", "Business Intelligence", "chart-column", "view.bi"], ["§Delivery"], ["projects", "Projects & Tasks", "kanban", "view.projects"],
-  ["workforce", "Workforce", "users", "view.workforce"], ["ops", "Operations & Vendors", "truck", "view.ops"], ["§AI"], ["ai", "AI Engineering", "cpu", "view.ai"], ["research", "Research Lab", "flask-conical", "view.research"],
+  ["workforce", "Workforce", "users", "view.workforce"], ["hr", "People & HR", "user-plus", "view.hr"], ["ops", "Operations & Vendors", "truck", "view.ops"], ["§AI"], ["ai", "AI Engineering", "cpu", "view.ai"], ["research", "Research Lab", "flask-conical", "view.research"],
   ["§Business"], ["crm", "Customers & CRM", "handshake", "view.crm"], ["finance", "Finance", "wallet", "view.finance"],
   ["growth", "Growth & Marketing", "trending-up", "view.growth"], ["§Intelligence & governance"], ["automation", "Automation Studio", "workflow", "view.automation"],
-  ["strategy", "Knowledge & Strategy", "lightbulb", "view.knowledge"], ["admin", "Administration & Governance", "shield-check", "view.admin"],
+  ["strategy", "Knowledge & Strategy", "lightbulb", "view.knowledge"], ["compliance", "Risk & Compliance", "shield-alert", "view.compliance"], ["admin", "Administration & Governance", "shield-check", "view.admin"],
   ["§Platform"], ["features", "Features & AWS Architecture", "layers", null]];
 /* per-page hero: [illustration, eyebrow] — illustrations from unDraw (open licence), recoloured AWS orange */
 const HERO = { overview: ["dashboard", "Command"], twin: ["connected-world", "Digital twin"], approvals: ["approve", "Governance"], bi: ["data-trends", "Intelligence"],
   projects: ["completed-tasks", "Delivery"], projectDetail: ["process", "Delivery"], workforce: ["engineering-team", "People"], ops: ["deliveries", "Operations"], ai: ["artificial-intelligence", "AI engineering"],
   research: ["ai-research-assistant", "Research"], crm: ["business-deal", "Customers"], finance: ["financial-data", "Finance"], growth: ["growth-analytics", "Growth"],
-  automation: ["process", "Automation"], strategy: ["forming-ideas", "Strategy"], admin: ["security-on", "Governance"], features: ["launching", "Platform"] };
+  automation: ["process", "Automation"], strategy: ["forming-ideas", "Strategy"], admin: ["security-on", "Governance"], hr: ["onboarding", "People"], compliance: ["terms", "Governance"], features: ["launching", "Platform"] };
 const can = p => !p || state.me.permissions.includes("*") || state.me.permissions.includes(p);
 
 function renderNav() {
@@ -228,10 +228,144 @@ PAGES.research = async () => {
 
 /* ---------- Ops & vendors ---------- */
 PAGES.ops = async () => {
-  const o = await get("/ops");
-  return header("Operations & Vendors", `Vendor contracts and operational checklist`) + `<div class="grid g32"><div class="card"><h2>Vendors</h2><table><tr><th>Vendor</th><th>Category</th><th>Monthly</th><th>Rating</th><th>Contract ends</th></tr>${o.vendors.map(v => `<tr><td>${esc(v.name)}</td><td>${esc(v.category)}</td><td>${usd(v.monthly_cost_usd)}</td><td>${v.rating}</td><td>${v.contract_end} ${v.flag ? `<span class="pill warn">${v.flag.replace("_", " ")}</span>` : ""} <span class="mute small">(${v.days_to_renewal}d)</span></td></tr>`).join("")}</table></div>
+  const otab = state.params.otab || "vendors";
+  if (otab === "procurement") return procurementPage(otab);
+  const o = await get("/ops"); PAGES.ops.after = () => wireTabs("otab");
+  return header("Operations & Vendors", `Vendors, procurement, inventory and the operational checklist`) + tabsHtml([["vendors", "Vendors & checklist"], ["procurement", "Procurement & inventory"]], otab) + `<div class="grid g32"><div class="card"><h2>Vendors</h2><table><tr><th>Vendor</th><th>Category</th><th>Monthly</th><th>Rating</th><th>Contract ends</th></tr>${o.vendors.map(v => `<tr><td>${esc(v.name)}</td><td>${esc(v.category)}</td><td>${usd(v.monthly_cost_usd)}</td><td>${v.rating}</td><td>${v.contract_end} ${v.flag ? `<span class="pill warn">${v.flag.replace("_", " ")}</span>` : ""} <span class="mute small">(${v.days_to_renewal}d)</span></td></tr>`).join("")}</table></div>
   <div class="card"><h2>Operational checklist</h2>${o.checklist.map(c => `<div style="margin:8px 0">${c.done ? "☑" : "☐"} ${esc(c.item)}</div>`).join("")}</div></div>`;
 };
+
+
+async function procurementPage(otab) {
+  const p = await get("/procurement"); const canW = can("ops.write");
+  PAGES.ops.after = () => { wireTabs("otab");
+    $$("[data-order]").forEach(b => b.onclick = () => { $("#po-item").value = b.dataset.order; $("#po-q").focus(); });
+    $$("[data-recv]").forEach(b => b.onclick = async () => { const r = await act(() => post(`/procurement/orders/${b.dataset.recv}/receive`), "Received — stock updated and expense recorded"); if (r) render(); });
+    const f = $("#po-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/procurement/orders", { vendor_id: +$("#po-v").value, item_id: +$("#po-item").value, quantity: +$("#po-q").value, note: $("#po-n").value }), "Purchase order sent to finance for approval"); if (r) render(); }; };
+  const st = { pending: "warn", approved: "ok", received: "plain", rejected: "bad" };
+  return header("Operations & Vendors", `Vendors, procurement, inventory and the operational checklist`) + tabsHtml([["vendors", "Vendors & checklist"], ["procurement", "Procurement & inventory"]], otab) + `
+  <div class="grid g4 mb"><div class="card kpi"><div class="l">${icon("package", 14)}Inventory value</div><div class="v">${usd(p.inventory.reduce((a, i) => a + i.value_usd, 0))}</div><div class="n">${p.inventory.length} tracked items</div></div>
+   <div class="card kpi"><div class="l">${icon("shield-alert", 14)}Low stock</div><div class="v">${p.low_stock}</div><div class="n">at or below reorder level</div></div>
+   <div class="card kpi"><div class="l">${icon("shopping-cart", 14)}Awaiting approval</div><div class="v">${usd(p.pending_value_usd)}</div><div class="n">${p.orders.filter(o => o.status === "pending").length} purchase orders</div></div>
+   <div class="card kpi"><div class="l">${icon("badge-check", 14)}Ready to receive</div><div class="v">${p.orders.filter(o => o.status === "approved").length}</div><div class="n">approved orders</div></div></div>
+  <div class="grid g2"><div class="card"><h2>Inventory</h2><table><tr><th>Item</th><th>Category</th><th>Stock</th><th>Reorder at</th><th>Unit cost</th><th></th></tr>${p.inventory.map(i => `<tr><td><b>${esc(i.name)}</b></td><td>${esc(i.category)}</td><td>${num(i.quantity, 0)} ${i.low_stock ? '<span class="pill bad">low</span>' : ""}</td><td>${num(i.reorder_level, 0)}</td><td>${usd(i.unit_cost_usd)}</td><td>${canW ? `<button class="btn ghost small" data-order="${i.id}">Order</button>` : ""}</td></tr>`).join("")}</table>
+   ${canW ? `<form id="po-form" class="row mt"><select id="po-v" aria-label="Vendor">${p.vendors.map(v => `<option value="${v.id}">${esc(v.name)}</option>`).join("")}</select><select id="po-item" aria-label="Item">${p.inventory.map(i => `<option value="${i.id}">${esc(i.name)}</option>`).join("")}</select><input id="po-q" type="number" min="1" value="1" required style="width:70px" aria-label="Quantity"><input id="po-n" placeholder="Note" style="flex:1" aria-label="Note"><button class="btn small">Request purchase</button></form><p class="small">Every purchase goes to Finance for approval; stock and expenses change only when an approved order is received.</p>` : ""}</div>
+   <div class="card"><h2>Purchase orders</h2>${p.orders.length ? `<table><tr><th>#</th><th>Item</th><th>Vendor</th><th>Total</th><th>Status</th><th></th></tr>${p.orders.map(o => `<tr><td>${o.id}</td><td>${num(o.quantity, 0)} × ${esc(o.item)}</td><td>${esc(o.vendor)}</td><td>${usd(o.total_usd)}</td><td><span class="pill ${st[o.status] || ""}">${o.status}</span></td><td>${canW && o.status === "approved" ? `<button class="btn small" data-recv="${o.id}">Receive</button>` : ""}</td></tr>`).join("")}</table>` : emptyState("No purchase orders yet", "order-delivered")}</div></div>`;
+}
+
+/* ---------- People & HR ---------- */
+const ATT = { present: "P", remote: "R", absent: "A", leave: "L", weekend: "", missing: "?" };
+PAGES.hr = async () => {
+  const tab = state.params.htab || "attendance", canW = can("people.write"); let body = "";
+  if (tab === "attendance") {
+    const [a, emps] = await Promise.all([get("/hr/attendance?days=14"), get("/employees")]);
+    PAGES.hr.after = () => { wireTabs("htab"); const f = $("#att-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/hr/attendance", { employee_id: +$("#at-emp").value, day: $("#at-day").value, status: $("#at-st").value, shift: $("#at-sh").value }), "Attendance recorded"); if (r) render(); }; };
+    const t = a.today;
+    body = `<div class="grid g4 mb"><div class="card kpi"><div class="l">${icon("calendar-check", 14)}In office today</div><div class="v">${t.present}</div><div class="n">${t.remote} remote</div></div>
+      <div class="card kpi"><div class="l">${icon("users", 14)}Away today</div><div class="v">${t.absent + t.leave}</div><div class="n">${t.absent} absent · ${t.leave} on leave</div></div>
+      <div class="card kpi"><div class="l">${icon("clipboard-check", 14)}Not yet marked</div><div class="v">${a.missing_today}</div><div class="n">${t.weekend ? "weekend" : "records missing for today"}</div></div>
+      <div class="card kpi"><div class="l">${icon("activity", 14)}Shifts staffed today</div><div class="v">${a.shifts_today.day + a.shifts_today.evening + a.shifts_today.support}</div><div class="n">day ${a.shifts_today.day} · evening ${a.shifts_today.evening} · support ${a.shifts_today.support}</div></div></div>
+      <div class="card"><div class="row spread"><h2>Attendance — last 14 days</h2><div class="row small">${Object.entries(ATT).filter(([k]) => k !== "weekend").map(([k, l]) => `<span><span class="att att-${k}">${l}</span> ${k}</span>`).join("")}</div></div>
+      <div class="tbl-wrap"><table><tr><th>Person</th>${a.days.map(d => `<th style="text-align:center;padding:4px">${d.slice(8)}</th>`).join("")}<th>Attendance</th></tr>${a.rows.map(r => `<tr><td><b>${esc(r.employee)}</b></td>${r.cells.map(c => `<td style="text-align:center;padding:3px"><span class="att att-${c.status}" title="${c.day}: ${c.status}${c.shift ? " · " + c.shift + " shift" : ""}">${ATT[c.status] ?? ""}</span></td>`).join("")}<td class="${r.attendance_pct < 80 ? "amber" : "green"}">${r.attendance_pct ?? "n/a"}%</td></tr>`).join("")}</table></div>
+      ${canW ? `<form id="att-form" class="row mt"><select id="at-emp" aria-label="Person">${emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select><input id="at-day" type="date" value="${state.meta.today}" max="${state.meta.today}" required aria-label="Day"><select id="at-st" aria-label="Status">${["present", "remote", "absent", "leave"].map(x => `<option>${x}</option>`).join("")}</select><select id="at-sh" aria-label="Shift">${["day", "evening", "support"].map(x => `<option>${x}</option>`).join("")}</select><button class="btn small">Record</button></form>` : ""}</div>`;
+  } else if (tab === "onboarding") {
+    const ob = await get("/hr/onboarding");
+    PAGES.hr.after = () => { wireTabs("htab"); $$("[data-ob]").forEach(b => b.onclick = async () => { const r = await act(() => post(`/hr/onboarding/${b.dataset.ob}/toggle`), "Updated"); if (r) render(); }); };
+    body = ob.length ? `<div class="grid g2">${ob.map(g => `<div class="card"><div class="row spread"><h2>${esc(g.employee)} <span class="small mute">— ${esc(g.title)}</span></h2><span class="pill ${g.progress_pct === 100 ? "ok" : "warn"}">${g.done}/${g.total}</span></div><div class="bar ${g.progress_pct === 100 ? "ok" : "warn"} mb"><i style="width:${g.progress_pct}%"></i></div>
+      ${g.items.map(i => `<div class="row spread small" style="margin:6px 0"><span>${i.done ? "☑" : "☐"} ${esc(i.title)} <span class="mute">· ${i.owner_role} · due ${i.due}</span> ${i.overdue ? '<span class="pill bad">overdue</span>' : ""}</span>${canW || state.me.role === i.owner_role ? `<button class="btn ghost small" data-ob="${i.id}">${i.done ? "Undo" : "Done"}</button>` : ""}</div>`).join("")}</div>`).join("")}</div>` : emptyState("No one is onboarding right now", "onboarding");
+  } else if (tab === "training") {
+    const [tr, emps] = await Promise.all([get("/hr/training"), get("/employees")]);
+    PAGES.hr.after = () => { wireTabs("htab");
+      $$("[data-tr]").forEach(b => b.onclick = async () => { const r = await act(() => patch(`/hr/training/${b.dataset.tr}`, { status: b.dataset.st }), b.dataset.st === "completed" ? "Completed — skill level updated where linked" : "Started"); if (r) render(); });
+      const f = $("#tr-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/hr/training", { employee_id: +$("#tr-emp").value, course: $("#tr-c").value, skill: $("#tr-s").value, due: $("#tr-d").value }), "Training assigned"); if (r) render(); }; };
+    const sp = { assigned: "plain", in_progress: "warn", completed: "ok" };
+    body = `<div class="grid g4 mb"><div class="card kpi"><div class="l">${icon("graduation-cap", 14)}Completion</div><div class="v">${tr.completion_pct ?? "n/a"}%</div><div class="n">${tr.items.length} assignments</div></div><div class="card kpi"><div class="l">${icon("shield-alert", 14)}Overdue</div><div class="v">${tr.overdue}</div><div class="n">past due, not completed</div></div></div>
+      <div class="card"><h2>Training plan</h2><table><tr><th>Person</th><th>Course</th><th>Skill</th><th>Due</th><th>Status</th><th></th></tr>${tr.items.map(x => `<tr><td><b>${esc(x.employee)}</b></td><td>${esc(x.course)}</td><td>${x.skill ? `<span class="pill">${esc(x.skill)}</span>` : "—"}</td><td>${x.due} ${x.overdue ? '<span class="pill bad">overdue</span>' : ""}</td><td><span class="pill ${sp[x.status]}">${x.status.replace("_", " ")}</span></td><td>${canW && x.status !== "completed" ? `${x.status === "assigned" ? `<button class="btn ghost small" data-tr="${x.id}" data-st="in_progress">Start</button> ` : ""}<button class="btn small" data-tr="${x.id}" data-st="completed">Complete</button>` : ""}</td></tr>`).join("")}</table>
+      <p class="small">Completing a course linked to a skill raises that person's recorded level by one — capacity and commitment checks use it immediately.</p>
+      ${canW ? `<form id="tr-form" class="row mt"><select id="tr-emp" aria-label="Person">${emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select><input id="tr-c" required minlength="3" placeholder="Course" style="flex:1" aria-label="Course"><select id="tr-s" aria-label="Skill"><option value="">no skill link</option>${["nlp", "ml", "mlops", "backend", "frontend", "data", "pm"].map(k => `<option>${k}</option>`).join("")}</select><input id="tr-d" type="date" required value="${state.meta.today}" aria-label="Due"><button class="btn small">Assign</button></form>` : ""}</div>`;
+  } else {
+    const c = await get("/hr/candidates");
+    PAGES.hr.after = () => { wireTabs("htab");
+      $$("[data-adv]").forEach(b => b.onclick = async () => { const r = await act(() => post(`/hr/candidates/${b.dataset.adv}/advance`, {}), "Moved to next stage"); if (r) render(); });
+      $$("[data-hire]").forEach(b => b.onclick = async () => { const r = await act(() => post(`/hr/candidates/${b.dataset.hire}/decision`, { action: "hire" }), "Hire sent to the founder for approval"); if (r) render(); });
+      $$("[data-rej]").forEach(b => b.onclick = async () => { const reason = prompt("Reason for rejection (recorded and sent for founder approval):"); if (!reason) return; const r = await act(() => post(`/hr/candidates/${b.dataset.rej}/decision`, { action: "reject", reason }), "Rejection sent to the founder for approval"); if (r) render(); });
+      const f = $("#cand-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const skills = Object.fromEntries($("#cd-sk").value.split(",").map(x => x.trim().split(":")).filter(x => x[0] && x[1]).map(([k, v]) => [k.trim(), +v])); const r = await act(() => post("/hr/candidates", { name: $("#cd-n").value, role: $("#cd-r").value, department_id: +$("#cd-d").value, skills, expected_hourly_usd: +$("#cd-h").value || 20 }), "Candidate added"); if (r) render(); }; };
+    const cols = ["applied", "screen", "interview", "offer", "hired", "rejected"];
+    body = `<div class="card mb"><div class="row spread"><h2>Hiring pipeline</h2><span class="small">Hiring and rejecting applicants always go to the founder for approval.</span></div>
+      <div class="tbl-wrap"><div class="kanban" style="grid-template-columns:repeat(6,minmax(170px,1fr))">${cols.map(st => `<div class="col"><h4>${st} (${c.candidates.filter(x => x.stage === st).length})</h4>${c.candidates.filter(x => x.stage === st).map(x => `<div class="task" style="cursor:default"><div class="t">${esc(x.name)}</div><div class="small mute">${esc(x.role)} · ${esc(x.department)}</div><div class="meta">${Object.entries(x.skills || {}).map(([k, v]) => `<span class="pill">${k} ${v}</span>`).join("")}${x.score != null ? `<span>score ${x.score}</span>` : ""}</div>
+        ${x.pending_decision ? `<div class="mt"><span class="pill warn">${x.pending_decision} awaiting founder</span></div>` : canW && !["hired", "rejected"].includes(st) ? `<div class="row mt">${st !== "offer" ? `<button class="btn ghost small" data-adv="${x.id}">Advance</button>` : `<button class="btn small" data-hire="${x.id}">Hire</button>`}<button class="btn ghost small" data-rej="${x.id}">Reject</button></div>` : ""}</div>`).join("")}</div>`).join("")}</div></div></div>
+      ${canW ? `<form id="cand-form" class="card row"><input id="cd-n" required minlength="2" placeholder="Candidate name" aria-label="Name"><input id="cd-r" required minlength="2" placeholder="Role" aria-label="Role"><select id="cd-d" aria-label="Department">${[...new Set(c.candidates.map(x => x.department_id + "|" + x.department))].map(v => `<option value="${v.split("|")[0]}">${esc(v.split("|")[1])}</option>`).join("")}</select><input id="cd-sk" placeholder="Skills e.g. nlp:4, ml:3" aria-label="Skills"><input id="cd-h" type="number" min="1" placeholder="USD/h" style="width:90px" aria-label="Hourly cost"><button class="btn small">Add candidate</button></form>` : ""}`;
+  }
+  return header("People & HR", "Attendance and shifts, onboarding, training and hiring — sensitive HR decisions always pause for approval") + tabsHtml([["attendance", "Attendance & shifts"], ["onboarding", "Onboarding"], ["training", "Training"], ["hiring", "Hiring"]], tab) + body;
+};
+
+/* ---------- Risk & Compliance ---------- */
+PAGES.compliance = async () => {
+  const tab = state.params.ctab || "risks", c = await get("/compliance"), canW = can("compliance.write"), sm = c.summary;
+  PAGES.compliance.after = () => { wireTabs("ctab");
+    $$("[data-rs]").forEach(s => s.onchange = async () => { const r = await act(() => patch(`/compliance/risks/${s.dataset.rs}`, { status: s.value }), "Risk updated"); render(); });
+    const rf = $("#risk-form"); if (rf) rf.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/compliance/risks", { title: $("#rk-t").value, category: $("#rk-c").value, likelihood: +$("#rk-l").value, impact: +$("#rk-i").value, owner_role: $("#rk-o").value, mitigation: $("#rk-m").value }), "Risk added to the register"); if (r) render(); };
+    $$("[data-ct]").forEach(f => f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post(`/compliance/tasks/${f.dataset.ct}/complete`, { evidence: $("input", f).value }), "Completed with evidence"); if (r) render(); });
+    $$("[data-obl]").forEach(b => b.onclick = async () => { const [cid, i] = b.dataset.obl.split(":"); const r = await act(() => post(`/compliance/contracts/${cid}/obligations/${i}/toggle`), "Obligation updated"); if (r) render(); });
+    $$("[data-ar]").forEach(b => b.onclick = async () => { const [uid, o] = b.dataset.ar.split(":"); const r = await act(() => post("/compliance/access-reviews", { user_id: +uid, outcome: o }), "Access review recorded"); if (r) render(); }); };
+  const lvl = { high: "bad", medium: "warn", low: "ok" };
+  let body = "";
+  if (tab === "risks") {
+    const open = c.risks.filter(r => r.status !== "closed");
+    const cell = (l, i) => { const n = open.filter(r => r.likelihood === l && r.impact === i).length, sc = l * i; return `<td style="padding:3px"><div class="heat heat-${sc >= 15 ? "high" : sc >= 8 ? "medium" : "low"}" title="likelihood ${l} × impact ${i}">${n || ""}</div></td>`; };
+    body = `<div class="grid g32 mb"><div class="card"><h2>Risk register</h2><table><tr><th>Risk</th><th>Category</th><th>Score</th><th>Owner</th><th>Status</th></tr>${c.risks.map(r => `<tr><td><b>${esc(r.title)}</b><div class="small mute">${esc(r.mitigation || "No mitigation recorded")}</div></td><td>${r.category}</td><td><span class="pill ${lvl[r.level]}">${r.score} ${r.level}</span></td><td>${r.owner_role}</td><td>${canW ? `<select data-rs="${r.id}" aria-label="Status">${["open", "mitigating", "closed"].map(x => `<option ${x === r.status ? "selected" : ""}>${x}</option>`).join("")}</select>` : r.status}</td></tr>`).join("")}</table></div>
+      <div class="card"><h2>Heat map (open risks)</h2><table class="heatmap"><tr><th></th>${[1, 2, 3, 4, 5].map(i => `<th style="text-align:center">${i}</th>`).join("")}</tr>${[5, 4, 3, 2, 1].map(l => `<tr><th>${l}</th>${[1, 2, 3, 4, 5].map(i => cell(l, i)).join("")}</tr>`).join("")}</table><p class="small">Rows = likelihood, columns = impact. Score = likelihood × impact; 15+ is high. A risk can't be closed without a mitigation.</p></div></div>
+      ${canW ? `<form id="risk-form" class="card row"><input id="rk-t" required minlength="4" placeholder="New risk" style="flex:1;min-width:220px" aria-label="Risk"><select id="rk-c" aria-label="Category">${["delivery", "financial", "security", "compliance", "people", "vendor"].map(x => `<option>${x}</option>`).join("")}</select><label class="small">L <select id="rk-l">${[1, 2, 3, 4, 5].map(x => `<option ${x === 3 ? "selected" : ""}>${x}</option>`).join("")}</select></label><label class="small">I <select id="rk-i">${[1, 2, 3, 4, 5].map(x => `<option ${x === 3 ? "selected" : ""}>${x}</option>`).join("")}</select></label><select id="rk-o" aria-label="Owner">${["founder", "ops", "ai_lead", "researcher", "hr", "finance", "growth", "cs"].map(x => `<option>${x}</option>`).join("")}</select><input id="rk-m" placeholder="Mitigation" aria-label="Mitigation"><button class="btn small">Add risk</button></form>` : ""}`;
+  } else if (tab === "tasks") {
+    body = `<div class="card"><h2>Compliance tasks</h2><table><tr><th>Task</th><th>Framework</th><th>Owner</th><th>Due</th><th>Status / evidence</th></tr>${c.tasks.map(x => `<tr><td><b>${esc(x.title)}</b></td><td>${esc(x.framework)}</td><td>${x.owner_role}</td><td>${x.due} ${x.overdue ? '<span class="pill bad">overdue</span>' : ""}</td><td>${x.status === "done" ? `<span class="pill ok">done</span> <span class="small">${esc(x.evidence)}</span>` : canW ? `<form class="row" data-ct="${x.id}"><input required minlength="3" placeholder="Evidence" aria-label="Evidence"><button class="btn small">Complete</button></form>` : '<span class="pill warn">open</span>'}</td></tr>`).join("")}</table><p class="small">Completing a task requires evidence; it is stored in the audit trail.</p></div>`;
+  } else if (tab === "contracts") {
+    body = `<div class="card"><h2>Contracts &amp; obligations</h2><table><tr><th>Contract</th><th>Type</th><th>Value</th><th>Ends</th><th>Obligations</th></tr>${c.contracts.map(k => `<tr><td><b>${esc(k.title)}</b></td><td>${k.kind}</td><td>${usd(k.value_usd)}</td><td>${k.end} ${k.renewal_due ? '<span class="pill warn">renewal ≤60d</span>' : k.days_to_end < 0 ? '<span class="pill plain">ended</span>' : ""}</td><td>${(k.obligations || []).map((o, i) => `<div class="small">${canW ? `<button class="btn ghost small" data-obl="${k.id}:${i}" style="padding:1px 7px">${o.done ? "☑" : "☐"}</button>` : o.done ? "☑" : "☐"} ${esc(o.text)} <span class="mute">· ${o.due}</span></div>`).join("")}</td></tr>`).join("")}</table></div>`;
+  } else if (tab === "access") {
+    body = `<div class="card"><h2>Access review</h2><table><tr><th>Person</th><th>Role</th><th>Permissions</th><th>Last review</th><th></th></tr>${c.access.map(a => `<tr><td><b>${esc(a.name)}</b></td><td>${a.role}</td><td>${a.permissions}</td><td>${a.last_review || "never"} ${a.outcome ? `<span class="pill ${a.outcome === "flagged" ? "bad" : "ok"}">${a.outcome}</span>` : ""} ${a.due ? '<span class="pill warn">due</span>' : ""}</td><td>${canW ? `<button class="btn ghost small" data-ar="${a.user_id}:confirmed">Confirm</button> <button class="btn ghost small" data-ar="${a.user_id}:flagged">Flag</button>` : ""}</td></tr>`).join("")}</table><p class="small">A review records the finding. Changing someone's permissions remains a founder action.</p></div>`;
+  } else {
+    body = `<div class="card"><h2>Data retention</h2><table><tr><th>Dataset</th><th>Keep for</th><th>Records</th><th>Past retention</th><th>Action</th></tr>${c.retention.map(r => `<tr><td><b>${r.dataset.replace("_", " ")}</b></td><td>${Math.round(r.keep_days / 365 * 10) / 10 >= 1 ? Math.round(r.keep_days / 365 * 10) / 10 + " years" : r.keep_days + " days"}</td><td>${r.records}</td><td>${r.eligible_for_purge}</td><td class="small">${esc(r.action)}</td></tr>`).join("")}</table><p class="small">Nothing is deleted automatically; this view shows what a purge would affect.</p></div>`;
+  }
+  return header("Risk & Compliance", "Risk register, compliance tasks, contracts and obligations, access reviews and data retention") + `<div class="grid g4 mb">
+    <div class="card kpi"><div class="l">${icon("shield-alert", 14)}High risks open</div><div class="v">${sm.high_risks}</div><div class="n">score ≥ 15</div></div>
+    <div class="card kpi"><div class="l">${icon("clipboard-check", 14)}Overdue tasks</div><div class="v">${sm.overdue_tasks}</div><div class="n">compliance tasks past due</div></div>
+    <div class="card kpi"><div class="l">${icon("file-text", 14)}Renewals ≤ 60 days</div><div class="v">${sm.renewals_60d}</div><div class="n">customer & vendor contracts</div></div>
+    <div class="card kpi"><div class="l">${icon("key-round", 14)}Access reviews due</div><div class="v">${sm.access_reviews_due}</div><div class="n">never reviewed or older than 90 days</div></div></div>`
+    + tabsHtml([["risks", "Risk register"], ["tasks", "Compliance tasks"], ["contracts", "Contracts"], ["access", "Access review"], ["retention", "Data retention"]], tab) + body;
+};
+
+/* ---------- strategy extras: objectives & policies ---------- */
+async function objectivesHtml() {
+  const objs = await get("/objectives"), canW = can("strategy.write");
+  const fmt = (v, u) => v == null ? "n/a" : u === "usd" ? usd(v) : num(v) + (u === "%" ? "%" : u ? " " + u : "");
+  PAGES.strategy.after = () => { wireTabs("tab"); $$("[data-kr]").forEach(f => f.onsubmit = async e => { e.preventDefault(); const [o, i] = f.dataset.kr.split(":"); const r = await act(() => patch(`/objectives/${o}/kr/${i}`, { current: +$("input", f).value }), "Key result updated"); if (r) render(); }); };
+  return `<div class="grid g3">${objs.map(o => `<div class="card"><div class="row spread"><span class="pill plain">${esc(o.quarter)} · ${o.owner_role}</span><span class="pill ${o.progress_pct >= 70 ? "ok" : o.progress_pct >= 40 ? "warn" : "bad"}">${o.progress_pct ?? "n/a"}%</span></div><h2 class="mt">${icon("flag", 16)} ${esc(o.title)}</h2>
+    ${o.key_results.map((k, i) => `<div style="margin:12px 0"><div class="row spread small"><b>${esc(k.name)}</b><span>${fmt(k.current, k.unit)} / ${fmt(k.target, k.unit)}</span></div><div class="bar ${k.progress_pct >= 70 ? "ok" : k.progress_pct >= 40 ? "warn" : "bad"}"><i style="width:${k.progress_pct ?? 0}%"></i></div><div class="small mute">${k.source}</div>${canW && k.metric === "manual" ? `<form class="row" data-kr="${o.id}:${i}" style="margin-top:4px"><input type="number" step="any" value="${k.current ?? ""}" style="width:110px" aria-label="Current value"><button class="btn ghost small">Update</button></form>` : ""}</div>`).join("")}</div>`).join("")}</div>`;
+}
+async function policiesHtml() {
+  const pols = await get("/policies");
+  PAGES.strategy.after = () => { wireTabs("tab"); $$("[data-ack]").forEach(b => b.onclick = async () => { const r = await act(() => post(`/policies/${b.dataset.ack}/ack`), "Acknowledged — recorded in the audit trail"); if (r) render(); }); };
+  return `<div class="grid g3">${pols.map(p => `<div class="card"><div class="row spread"><h2>${esc(p.name)}</h2><span class="pill plain">${esc(p.version)}</span></div><p class="small">${esc(p.summary)}</p><div class="row spread small"><span>Acknowledged by ${p.acks}/${p.users}</span></div><div class="bar ${p.acks === p.users ? "ok" : "warn"} mb"><i style="width:${p.acks / p.users * 100}%"></i></div>${p.acknowledged ? `<span class="pill ok">You acknowledged on ${p.acknowledged}</span>` : `<button class="btn small" data-ack="${p.id}">I have read and accept</button>`}</div>`).join("")}</div>`;
+}
+
+/* ---------- finance extra: invoice inbox ---------- */
+const SAMPLE_INVOICE = "CloudCore Hosting\nInvoice No: INV-2027-0042\nDate: 2027-01-02\nGPU hosting — January reserved capacity\nSubtotal 3,000.00\nTax 240.50\nTotal: $3,240.50";
+async function invoiceInboxHtml() {
+  const d = state.params.inv;
+  PAGES.finance.after = () => { wireTabs("tab");
+    $("#inv-sample").onclick = () => { $("#inv-text").value = SAMPLE_INVOICE; };
+    $("#inv-file").onchange = async e => { const f = e.target.files[0]; if (f) $("#inv-text").value = (await f.text()).slice(0, 20000); };
+    $("#inv-go").onclick = async () => { const r = await act(() => post("/finance/extract-invoice", { text: $("#inv-text").value })); if (r) { state.params.inv = { ...r, text: $("#inv-text").value }; render(); } };
+    const sf = $("#inv-save"); if (sf) sf.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/finance/expenses", { category: $("#iv-c").value, amount_usd: +$("#iv-a").value, description: `Invoice ${$("#iv-n").value} — ${$("#iv-v").value} (${$("#iv-d").value})`.slice(0, 200) }), "Expense created from reviewed invoice"); if (r) { delete state.params.inv; render(); } }; };
+  const miss = k => d && d.missing.includes(k) ? ' style="outline:2px solid #FF9900"' : "";
+  return `<div class="grid g2"><div class="card"><h2>${icon("scan-text", 18)} Invoice inbox</h2><p class="small">Paste invoice text or load a .txt file. AURELIS extracts a draft — nothing is saved until you review it.</p>
+    <textarea id="inv-text" aria-label="Invoice text" placeholder="Paste invoice text here…">${esc(d?.text || "")}</textarea>
+    <div class="row mt"><button class="btn" id="inv-go">Extract draft</button><button class="btn ghost small" id="inv-sample">Load sample</button><label class="btn ghost small">Load .txt<input id="inv-file" type="file" accept=".txt,text/plain" hidden></label></div></div>
+    <div class="card">${d ? `<div class="row spread"><h2>Review draft</h2><span class="ai-label">${esc(d.method)}</span></div><p class="small">${esc(d.label)}${d.missing.length ? ` · <b>Missing:</b> ${d.missing.join(", ")}` : ""}${d.fx ? ` · converted from PKR at ${d.fx.pkr_per_usd}/USD` : ""}</p>
+      <form id="inv-save" class="grid g2"><label>Vendor<input id="iv-v" required value="${esc(d.draft.vendor || "")}"${miss("vendor")} style="width:100%"></label><label>Invoice number<input id="iv-n" value="${esc(d.draft.invoice_number || "")}"${miss("invoice_number")} style="width:100%"></label>
+      <label>Date<input id="iv-d" type="date" value="${d.draft.date || ""}"${miss("date")} style="width:100%"></label><label>Category<input id="iv-c" required value="${esc(d.draft.category)}" style="width:100%"></label>
+      <label>Amount (USD)<input id="iv-a" type="number" step="0.01" min="0.01" required value="${d.draft.amount_usd ?? ""}"${miss("amount")} style="width:100%"></label><label>Original<input disabled value="${d.draft.amount ?? "?"} ${d.draft.currency}" style="width:100%"></label>
+      ${can("finance.write") ? '<button class="btn ok">Create expense</button>' : ""}</form>` : emptyState("Extract an invoice to review it here", "financial-data")}</div></div>`;
+}
 
 /* ---------- Customers & CRM + Commitment Intelligence ---------- */
 PAGES.crm = async () => {
@@ -284,10 +418,11 @@ async function commitmentModal(oid, assumptions = null, persist = true) {
 /* ---------- Finance ---------- */
 PAGES.finance = async () => {
   const ftab = state.params.tab || "overview";
-  if (ftab === "investor") { PAGES.finance.after = () => wireTabs("tab"); return header("Finance", "Investor Readiness Center — a structured snapshot built only from internal records") + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"]], ftab) + await investorHtml(); }
+  if (ftab === "invoices") return header("Finance", "Invoice inbox — extract, review, then record") + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"], ["invoices", "Invoice inbox"]], ftab) + await invoiceInboxHtml();
+  if (ftab === "investor") { PAGES.finance.after = () => wireTabs("tab"); return header("Finance", "Investor Readiness Center — a structured snapshot built only from internal records") + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"], ["invoices", "Invoice inbox"]], ftab) + await investorHtml(); }
   const f = await get("/finance"), rr = f.run_rate;
   PAGES.finance.after = () => { wireTabs("tab"); const x = $("#exp-form"); if (x) x.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/finance/expenses", { category: $("#ex-c").value, amount_usd: +$("#ex-a").value, description: $("#ex-d").value, project_id: +$("#ex-p").value || null }), "Expense recorded"); if (r) render(); }; };
-  return header("Finance", `Budgets, invoices, project economics and runway`) + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"]], ftab) + `<div class="grid g4 mb"><div class="card kpi"><div class="l">Monthly revenue</div><div class="v">${usd(rr.monthly_revenue_usd)}</div></div><div class="card kpi"><div class="l">Monthly costs</div><div class="v">${usd(rr.monthly_costs_usd)}</div></div><div class="card kpi"><div class="l">Net / month</div><div class="v ${rr.monthly_net_usd < 0 ? "red" : "green"}">${usd(rr.monthly_net_usd)}</div></div><div class="card kpi"><div class="l">Runway</div><div class="v">${rr.runway_months ? num(rr.runway_months) + " mo" : "Not burning"}</div><div class="n">cash ${usd(rr.cash_usd)}</div></div></div>
+  return header("Finance", `Budgets, invoices, project economics and runway`) + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"], ["invoices", "Invoice inbox"]], ftab) + `<div class="grid g4 mb"><div class="card kpi"><div class="l">Monthly revenue</div><div class="v">${usd(rr.monthly_revenue_usd)}</div></div><div class="card kpi"><div class="l">Monthly costs</div><div class="v">${usd(rr.monthly_costs_usd)}</div></div><div class="card kpi"><div class="l">Net / month</div><div class="v ${rr.monthly_net_usd < 0 ? "red" : "green"}">${usd(rr.monthly_net_usd)}</div></div><div class="card kpi"><div class="l">Runway</div><div class="v">${rr.runway_months ? num(rr.runway_months) + " mo" : "Not burning"}</div><div class="n">cash ${usd(rr.cash_usd)}</div></div></div>
   <div class="grid g2 mb"><div class="card"><h2>Revenue</h2>${barChart(f.revenue_series.map(r => ({ label: r.month.slice(5), invoiced: r.invoiced, paid: r.paid })), ["invoiced", "paid"], ["#ffffff", "#7ef0bf"])}</div>
   <div class="card"><h2>Project economics</h2><div class="tbl-wrap"><table><tr><th>Project</th><th>Cost to date</th><th>Projected</th><th>Margin</th><th>Invoiced</th></tr>${f.projects.map(p => `<tr><td>${esc(p.project)}</td><td>${usd(p.cost_to_date_usd)}</td><td class="${p.over_budget ? "red" : ""}">${usd(p.projected_cost_usd)}</td><td>${p.projected_margin_pct ?? "n/a"}%</td><td>${usd(p.invoiced_usd)}</td></tr>`).join("")}</table></div></div></div>
   <div class="grid g2"><div class="card"><h2>Invoices</h2><div class="tbl-wrap" style="max-height:340px"><table><tr><th>Customer</th><th>Amount</th><th>Status</th><th>Issued</th></tr>${f.invoices.slice(0, 40).map(i => `<tr><td>${esc(i.customer)}</td><td>${usd(i.amount_usd)}</td><td><span class="pill ${i.status === "paid" ? "ok" : i.status === "overdue" ? "bad" : ""}">${i.status}</span></td><td>${i.issue_date}</td></tr>`).join("")}</table></div></div>
@@ -326,8 +461,10 @@ PAGES.automation = async () => {
 
 /* ---------- Knowledge & Strategy ---------- */
 PAGES.strategy = async () => {
-  const tab = state.params.tab || "sim"; let body = "";
+  const tab = state.params.tab || "okr"; let body = "";
   if (tab === "board") body = await boardHtml();
+  else if (tab === "okr") body = await objectivesHtml();
+  else if (tab === "pol") body = await policiesHtml();
   else if (tab === "kb") {
     const q = state.params.q || ""; const items = await get("/knowledge?q=" + encodeURIComponent(q));
     PAGES.strategy.after = () => { wireTabs("tab"); $("#kb-q").onchange = e => { state.params.q = e.target.value; render(); }; const f = $("#kb-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/knowledge", { kind: $("#kb-k").value, title: $("#kb-t").value, body: $("#kb-b").value, tags: $("#kb-g").value }), "Saved to organisational memory"); if (r) render(); }; };
@@ -344,7 +481,7 @@ PAGES.strategy = async () => {
       <span class="sc-p" data-s="lose_customer"><select id="p-c">${custs.filter(c => c.status === "active").map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></span>
       <span class="sc-p" data-s="delay_project"><select id="p-p">${projs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select> <input id="p-w" type="number" value="6" min="1" style="width:70px"> weeks</span><button class="btn">Run simulation</button></form></div><div id="sim-out"></div>`;
   }
-  return header("Knowledge & Strategy", `Organisational memory and scenario planning`) + tabsHtml([["sim", "Resilience simulator"], ["board", "Planning board"], ["kb", "Organisational memory"]], tab) + body;
+  return header("Knowledge & Strategy", `Objectives, scenario planning, policies and organisational memory`) + tabsHtml([["okr", "Objectives"], ["sim", "Resilience simulator"], ["board", "Planning board"], ["kb", "Organisational memory"], ["pol", "Policies"]], tab) + body;
 };
 function simResult(r) {
   const row = (l, k, f = usd) => `<tr><td>${l}</td><td>${f(r.before[k])}</td><td>${f(r.after[k])}</td><td class="${(r.delta[k] ?? 0) < 0 ? "red" : (r.delta[k] ?? 0) > 0 ? "green" : ""}">${r.delta[k] == null ? "—" : (r.delta[k] > 0 ? "+" : "") + (f === usd ? usd(r.delta[k]) : num(r.delta[k]))}</td></tr>`;
@@ -364,9 +501,9 @@ PAGES.admin = async () => {
     body = `<div class="grid g2"><div class="card"><h2>Roles &amp; permissions</h2><p class="small mute">Enforced by the API on every request — the UI only hides what the backend would refuse.</p>${Object.entries(p.roles).map(([r, ps]) => `<div style="margin:8px 0"><b>${r}</b><div class="small mute">${ps.join(" · ")}</div></div>`).join("")}</div>
     <div class="card"><h2>Approval gates (who can decide)</h2>${Object.entries(p.approvals).map(([k, rs]) => `<div class="small" style="margin:6px 0"><span class="pill">${k}</span> ${rs.join(", ")}</div>`).join("")}<h2 class="mt">Team roles</h2>${p.users.map(u => `<div class="small">${esc(u.name)} — ${u.role}</div>`).join("")}</div></div>`; }
   if (tab === "set") { const p = await get("/admin/permissions"); const s = p.settings;
-    PAGES.admin.after = () => { wireTabs("tab"); const f = $("#set-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/admin/settings", { autonomy_mode: $("#s-mode").value, cash_balance_usd: +$("#s-cash").value, utilization_target: +$("#s-util").value, min_margin_pct: +$("#s-margin").value }), "Settings saved (audited)"); if (r) { state.meta = await get("/meta"); render(); } };
+    PAGES.admin.after = () => { wireTabs("tab"); const f = $("#set-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/admin/settings", { autonomy_mode: $("#s-mode").value, cash_balance_usd: +$("#s-cash").value, utilization_target: +$("#s-util").value, min_margin_pct: +$("#s-margin").value, pkr_per_usd: +$("#s-pkr").value }), "Settings saved (audited)"); if (r) { state.meta = await get("/meta"); render(); } };
       const rb = $("#reset"); if (rb) rb.onclick = async () => { if (!confirm("Reset the workspace to its original seeded state?")) return; const r = await act(() => post("/admin/reset"), "Workspace reset"); if (r) { await boot(); } }; };
-    body = `<div class="card"><h2>Policy settings</h2><form id="set-form" class="grid g2"><label>Autonomy mode<select id="s-mode" style="width:100%">${["manual", "assisted", "supervised", "bounded"].map(m => `<option ${m === s.autonomy_mode.mode ? "selected" : ""}>${m}</option>`).join("")}</select></label><label>Cash balance (USD)<input id="s-cash" type="number" value="${s.cash_balance_usd.value}" style="width:100%"></label><label>Utilisation target<input id="s-util" type="number" step="0.01" min="0.4" max="1" value="${s.utilization_target.value}" style="width:100%"></label><label>Minimum margin %<input id="s-margin" type="number" value="${s.min_margin_pct.value}" style="width:100%"></label><button class="btn">Save</button></form>
+    body = `<div class="card"><h2>Policy settings</h2><form id="set-form" class="grid g2"><label>Autonomy mode<select id="s-mode" style="width:100%">${["manual", "assisted", "supervised", "bounded"].map(m => `<option ${m === s.autonomy_mode.mode ? "selected" : ""}>${m}</option>`).join("")}</select></label><label>Cash balance (USD)<input id="s-cash" type="number" value="${s.cash_balance_usd.value}" style="width:100%"></label><label>Utilisation target<input id="s-util" type="number" step="0.01" min="0.4" max="1" value="${s.utilization_target.value}" style="width:100%"></label><label>Minimum margin %<input id="s-margin" type="number" value="${s.min_margin_pct.value}" style="width:100%"></label><label>PKR per USD (display rate)<input id="s-pkr" type="number" step="0.01" min="1" value="${s.pkr_per_usd?.value ?? state.meta.pkr_per_usd}" style="width:100%"></label><button class="btn">Save</button></form>
     <p class="small mute mt">Manual: AI drafting disabled · Assisted: AI drafts for review · Supervised / Bounded: approved low-risk workflows only (all consequential actions still need approval in this MVP).</p>${state.me.role === "founder" ? '<button class="btn danger mt" id="reset">Reset workspace</button>' : ""}</div>`; }
   if (tab === "events") { const e = await get("/events"); PAGES.admin.after = () => wireTabs("tab");
     body = `<div class="card"><h2>Business event bus</h2><p class="small mute">Events publish to Amazon EventBridge when AWS mode is enabled (${state.meta.aws_enabled ? "ENABLED" : "local mode — handled in-process"}).</p><table><tr><th>#</th><th>Type</th><th>Delivery</th><th>Handled</th><th>Detail</th></tr>${e.map(x => `<tr><td>${x.id}</td><td>${esc(x.type)}</td><td>${x.delivery}</td><td>${x.handled ? "✔" : "…"}</td><td class="small mute">${esc(JSON.stringify(x.detail))}</td></tr>`).join("")}</table></div>`; }
@@ -535,6 +672,8 @@ async function boot() {
 document.addEventListener("click", e => { const a = e.target.closest("nav a[data-route]"); if (a) go(a.dataset.route); });
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); } if (e.key === "Escape") closeModal(); if (e.key === "Enter" && e.target.matches("nav a")) go(e.target.dataset.route); });
 $("#persona-select").onchange = async e => { state.persona = e.target.value; localStorage.setItem("persona", state.persona); state.params = {}; await boot(); toast("Switched persona — permissions are enforced by the API", "ok"); };
+$("#ccy-btn").onclick = () => { state.ccy = state.ccy === "USD" ? "PKR" : "USD"; localStorage.setItem("ccy", state.ccy); $("#ccy-btn").textContent = state.ccy; render(); };
+$("#ccy-btn").textContent = state.ccy;
 $("#palette-btn").onclick = openPalette; $("#approvals-btn").onclick = () => go("approvals"); $("#menu-btn").onclick = () => $("#sidebar").classList.toggle("open");
 $("#cmdbar").onsubmit = e => { e.preventDefault(); const t = $("#cmd-input").value.trim(); if (t.length >= 3) aiCommand(t); };
 boot().catch(e => { $("#main").innerHTML = err(e); });

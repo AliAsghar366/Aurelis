@@ -399,3 +399,145 @@ class PromptVersion(Base):
     test_cases: Mapped[int] = mapped_column(Integer, default=0)
     pass_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     change_note: Mapped[str] = mapped_column(String(300), default="")
+
+
+# ------------------------------------------------------------------ People & HR (blueprint domain 4)
+class Attendance(Base):
+    __tablename__ = "attendance"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    day: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(12))  # present / remote / absent / leave
+    shift: Mapped[str] = mapped_column(String(12), default="day")  # day / evening / support
+    hours: Mapped[float] = mapped_column(Float, default=8)
+
+
+class OnboardingItem(Base):
+    __tablename__ = "onboarding_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    title: Mapped[str] = mapped_column(String(160))
+    owner_role: Mapped[str] = mapped_column(String(20))
+    due: Mapped[date] = mapped_column(Date)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Training(Base):
+    __tablename__ = "trainings"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    course: Mapped[str] = mapped_column(String(160))
+    skill: Mapped[str] = mapped_column(String(40), default="")
+    status: Mapped[str] = mapped_column(String(12), default="assigned")  # assigned / in_progress / completed
+    due: Mapped[date] = mapped_column(Date)
+    completed: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+
+
+class Candidate(Base):
+    __tablename__ = "candidates"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    role: Mapped[str] = mapped_column(String(80))
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"))
+    skills: Mapped[dict] = mapped_column(JSON, default=dict)
+    stage: Mapped[str] = mapped_column(String(12), default="applied")  # applied/screen/interview/offer/hired/rejected
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    expected_hourly_usd: Mapped[float] = mapped_column(Float, default=20)
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+# ------------------------------------------------------------------ Procurement (blueprint domain 1)
+class InventoryItem(Base):
+    __tablename__ = "inventory_items"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    category: Mapped[str] = mapped_column(String(40))
+    quantity: Mapped[float] = mapped_column(Float, default=0)
+    reorder_level: Mapped[float] = mapped_column(Float, default=0)
+    unit_cost_usd: Mapped[float] = mapped_column(Float, default=0)
+
+
+class PurchaseOrder(Base):
+    __tablename__ = "purchase_orders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vendor_id: Mapped[int] = mapped_column(ForeignKey("vendors.id"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("inventory_items.id"))
+    quantity: Mapped[float] = mapped_column(Float)
+    unit_cost_usd: Mapped[float] = mapped_column(Float)
+    total_usd: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending/approved/received/rejected
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    requested_by: Mapped[str] = mapped_column(String(80))
+    created: Mapped[date] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(String(200), default="")
+
+
+# ------------------------------------------------------------------ Risk, compliance & legal (cross-cutting)
+class Risk(Base):
+    __tablename__ = "risks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    category: Mapped[str] = mapped_column(String(30))  # delivery / financial / security / compliance / people / vendor
+    likelihood: Mapped[int] = mapped_column(Integer)  # 1-5
+    impact: Mapped[int] = mapped_column(Integer)  # 1-5
+    owner_role: Mapped[str] = mapped_column(String(20))
+    mitigation: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open / mitigating / closed
+
+
+class ComplianceTask(Base):
+    __tablename__ = "compliance_tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    framework: Mapped[str] = mapped_column(String(40))
+    owner_role: Mapped[str] = mapped_column(String(20))
+    due: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(12), default="open")  # open / done
+    evidence: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Policy(Base):
+    __tablename__ = "policies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    version: Mapped[str] = mapped_column(String(12))
+    summary: Mapped[str] = mapped_column(Text, default="")
+
+
+class PolicyAck(Base):
+    __tablename__ = "policy_acks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    policy_id: Mapped[int] = mapped_column(ForeignKey("policies.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    day: Mapped[date] = mapped_column(Date)
+
+
+class Contract(Base):
+    __tablename__ = "contracts"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    party: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(12))  # customer / vendor
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
+    value_usd: Mapped[float] = mapped_column(Float, default=0)
+    obligations: Mapped[list] = mapped_column(JSON, default=list)  # [{"text", "due", "done"}]
+
+
+class AccessReview(Base):
+    __tablename__ = "access_reviews"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    reviewer: Mapped[str] = mapped_column(String(80))
+    day: Mapped[date] = mapped_column(Date)
+    outcome: Mapped[str] = mapped_column(String(20))  # confirmed / flagged
+
+
+# ------------------------------------------------------------------ Strategy (blueprint domain 10)
+class Objective(Base):
+    __tablename__ = "objectives"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    quarter: Mapped[str] = mapped_column(String(10))
+    owner_role: Mapped[str] = mapped_column(String(20))
+    key_results: Mapped[list] = mapped_column(JSON, default=list)  # [{"name","metric","target","current","unit"}]

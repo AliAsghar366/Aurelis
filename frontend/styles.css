@@ -225,3 +225,15 @@ body{font-family:Manrope,Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-se
 .card .pill.warn{background:#FF9900;color:#16191f;border-color:rgba(255,255,255,.45)}
 .card .pill.bad{background:#E11D48;color:#fff;border-color:rgba(255,255,255,.35)}
 .card .g-bar.done{background:linear-gradient(90deg,#14B8A6,#5EEAD4);box-shadow:0 0 10px rgba(94,234,212,.4)}
+
+/* attendance + risk heat map */
+.att{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;font-size:11px;font-weight:800;color:#fff;background:rgba(255,255,255,.08)}
+.att-present{background:linear-gradient(135deg,#14B8A6,#5EEAD4);color:#06302b}.att-remote{background:linear-gradient(135deg,#38bdf8,#a5e4ff);color:#06283d}
+.att-absent{background:linear-gradient(135deg,#F43F5E,#FF8FA3)}.att-leave{background:linear-gradient(135deg,#FF9900,#FFC266);color:#3d2400}
+.att-missing{background:transparent;border:1.5px dashed rgba(255,255,255,.55)}.att-weekend{background:transparent}
+.heatmap td,.heatmap th{border:0;text-align:center}
+.heat{width:44px;height:36px;border-radius:8px;display:grid;place-items:center;font-weight:800;color:#fff}
+.heat-low{background:rgba(20,184,166,.55)}.heat-medium{background:rgba(255,153,0,.7)}.heat-high{background:rgba(244,63,94,.85)}
+.card label{font-size:12.5px;font-weight:600}
+.card .task .pill{background:#e8eefc;color:#1f3b8a;border-color:#c9d6f7;text-shadow:none}
+.card .task .row{flex-wrap:nowrap;gap:6px}

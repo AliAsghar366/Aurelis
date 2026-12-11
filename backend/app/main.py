@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from .db import Base, engine, SessionLocal
 from .api import router
+from .api_extra import router as extra_router
 from . import models as m
 
 log = logging.getLogger("aurelis")
@@ -22,6 +23,7 @@ def create_app() -> FastAPI:
     os.makedirs("data", exist_ok=True)
     app = FastAPI(title="AURELIS", description="Intelligent operating system for AI companies")
     app.include_router(router)
+    app.include_router(extra_router)
 
     @app.on_event("startup")
     def _startup():

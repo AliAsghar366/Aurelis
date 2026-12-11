@@ -357,6 +357,9 @@ def seed_database(reset: bool = True):
             ("retro", "Improve: request customer data in week 0", "pink", 250, 120, "Junaid Qureshi")]:
             db.add(m.StickyNote(board=board, text=text, color=color, x=x, y=y, author=who))
 
+        db.flush()
+        from .seed_extra import seed_extras
+        seed_extras(db, T, rnd)
         audit(db, "system", "seed.loaded", "system", None, {"company": "NUVIO AI", "dataset": "initial", "employees": len(EMPLOYEES), "projects": len(PROJECTS)})
         db.commit()
     finally:

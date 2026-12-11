@@ -50,7 +50,8 @@ def pending_count(db: Session) -> int:
 def meta(db: Session = Depends(get_db)):
     return {"app": "AURELIS", "company": "NUVIO AI",
             "today": today().isoformat(), "ai_provider": ai.provider_name(), "aws_enabled": aws_enabled(),
-            "autonomy_mode": get_setting(db, "autonomy_mode")["mode"]}
+            "autonomy_mode": get_setting(db, "autonomy_mode")["mode"],
+            "pkr_per_usd": get_setting(db, "pkr_per_usd")["value"]}
 
 
 @router.get("/features")
@@ -970,7 +971,7 @@ def ai_command(body: CommandIn, actor: Actor = Depends(require("ai.assist")), db
 def admin_permissions(actor: Actor = Depends(require("view.admin")), db: Session = Depends(get_db)):
     return {"roles": {r: sorted(p) for r, p in ROLE_PERMS.items()}, "approvals": {k: sorted(v) for k, v in APPROVAL_ROLES.items()},
             "users": [to_dict(u) for u in db.scalars(select(m.User))],
-            "settings": {k: get_setting(db, k) for k in ("autonomy_mode", "cash_balance_usd", "utilization_target", "min_margin_pct")}}
+            "settings": {k: get_setting(db, k) for k in ("autonomy_mode", "cash_balance_usd", "utilization_target", "min_margin_pct", "pkr_per_usd")}}
 
 
 class SettingIn(BaseModel):
@@ -978,6 +979,7 @@ class SettingIn(BaseModel):
     cash_balance_usd: Optional[float] = Field(default=None, ge=0)
     utilization_target: Optional[float] = Field(default=None, gt=0.3, le=1)
     min_margin_pct: Optional[float] = Field(default=None, ge=0, le=90)
+    pkr_per_usd: Optional[float] = Field(default=None, gt=1, le=10_000)
 
 
 @router.post("/admin/settings")
