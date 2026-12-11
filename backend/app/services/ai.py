@@ -112,6 +112,15 @@ def _template_plan(opp) -> dict:
     return {"milestones": ms, "tasks": tasks}
 
 
+def _zero_based(raw: dict) -> dict:
+    """Models often number milestones from 1. If the highest index equals the milestone count and none is 0, shift down."""
+    ms, ts = raw.get("milestones") or [], raw.get("tasks") or []
+    idx = [t.get("milestone") for t in ts if isinstance(t, dict) and isinstance(t.get("milestone"), int)]
+    if idx and ms and min(idx) >= 1 and max(idx) == len(ms):
+        raw = {**raw, "tasks": [{**t, "milestone": t["milestone"] - 1} if isinstance(t.get("milestone"), int) else t for t in ts]}
+    return raw
+
+
 def draft_plan(opp) -> dict:
     """Returns {'plan': ProjectPlan-dict, 'source': ..., 'warnings': [...]}. Always validated."""
     warnings = []
@@ -120,9 +129,9 @@ def draft_plan(opp) -> dict:
         try:
             raw = _bedrock_json(
                 "You are a delivery planner for an AI services company. Reply with ONE JSON object only.",
-                "Create a project plan as JSON {milestones:[{name,week_fraction}],tasks:[{title,skill,est_hours,milestone}]}. "
+                "Create a project plan as JSON {milestones:[{name,week_fraction}],tasks:[{title,skill,est_hours,milestone}]}; milestone is the zero-based index into milestones. "
                 f"Opportunity: {opp.title}. Requirements: {opp.requirements}. Effort hours by skill (must be respected): {json.dumps(opp.effort)}.")
-            plan = ProjectPlan.model_validate(raw).model_dump()
+            plan = ProjectPlan.model_validate(_zero_based(raw)).model_dump()
             # clamp: scale each skill's hours to the budgeted effort (AI is not the source of truth for effort)
             for skill, hours in (opp.effort or {}).items():
                 ts = [t for t in plan["tasks"] if t["skill"] == skill]
@@ -173,15 +182,68 @@ def _template_workflow(text: str) -> dict:
             "audit": ["Record trigger, inputs, each step result and approver."]}
 
 
+ROLE_WORDS = {"founder": "founder", "ceo": "founder", "ops": "ops", "operations": "ops", "operation": "ops", "ai_lead": "ai_lead", "ai lead": "ai_lead",
+              "engineering": "ai_lead", "researcher": "researcher", "research": "researcher", "hr": "hr", "people": "hr", "finance": "finance",
+              "accounting": "finance", "growth": "growth", "sales": "growth", "marketing": "growth", "cs": "cs", "customer": "cs", "support": "cs"}
+
+
+def _as_text(v) -> str:
+    if isinstance(v, dict):
+        return "; ".join(f"{k}: {_as_text(x)}" for k, x in v.items())
+    if isinstance(v, (list, tuple)):
+        return ", ".join(_as_text(x) for x in v)
+    return str(v)
+
+
+def _as_list(v) -> list:
+    if v is None or v == "":
+        return []
+    if isinstance(v, dict):
+        return [f"{k}: {_as_text(x)}" for k, x in v.items()]
+    if not isinstance(v, list):
+        v = [v]
+    out = []
+    for x in v:
+        if isinstance(x, dict):  # prefer a name/description over a dump of every field
+            out.append(_as_text(x.get("name") or x.get("description") or x))
+        else:
+            out.append(str(x))
+    return out[:20]
+
+
+def _role(v) -> Optional[str]:
+    t = str(v or "").strip().lower().replace("-", " ")
+    for word, role in ROLE_WORDS.items():
+        if t == word or word in t.split() or (len(word) > 3 and word in t):
+            return role
+    return None
+
+
+def _coerce_workflow(raw: dict) -> dict:
+    """Language models vary in shape (objects where text is expected, free-form role names). Normalise, then validate strictly."""
+    steps = []
+    for st in raw.get("steps") or []:
+        if not isinstance(st, dict):
+            continue
+        kind = str(st.get("type", "task")).lower()
+        steps.append({"type": kind if kind in ("task", "approval", "action", "notify") else "task",
+                      "label": _as_text(st.get("label") or st.get("name") or st.get("description") or "Step")[:200],
+                      "owner_role": _role(st.get("owner_role") or st.get("owner")), "requires_approval": bool(st.get("requires_approval", False))})
+    return {"name": _as_text(raw.get("name", ""))[:160], "trigger": _as_text(raw.get("trigger", ""))[:200], "inputs": _as_list(raw.get("inputs")),
+            "conditions": _as_list(raw.get("conditions")), "steps": steps, "exceptions": _as_list(raw.get("exceptions")), "audit": _as_list(raw.get("audit"))}
+
+
 def compile_workflow(text: str) -> dict:
     warnings = []
     prov = provider_name()
     if prov.startswith("bedrock"):
         try:
-            raw = _bedrock_json("Convert business process descriptions into workflow JSON. Reply with ONE JSON object only.",
-                                "Schema {name,trigger,inputs[],conditions[],steps[{type:task|approval|action|notify,label,owner_role,requires_approval}],exceptions[],audit[]}. "
-                                f"Process: {text}")
-            wf = WorkflowDef.model_validate(raw).model_dump()
+            raw = _bedrock_json("Convert business process descriptions into workflow JSON. Reply with ONE JSON object only, no commentary.",
+                                "Use exactly this shape: {\"name\": text, \"trigger\": text, \"inputs\": [text], \"conditions\": [text], "
+                                "\"steps\": [{\"type\": \"task\"|\"approval\"|\"action\"|\"notify\", \"label\": text, "
+                                "\"owner_role\": \"founder\"|\"ops\"|\"ai_lead\"|\"researcher\"|\"hr\"|\"finance\"|\"growth\"|\"cs\", \"requires_approval\": true|false}], "
+                                f"\"exceptions\": [text], \"audit\": [text]}}. Every value is plain text, never an object. Process: {text}")
+            wf = WorkflowDef.model_validate(_coerce_workflow(raw)).model_dump()
             return {"definition": _enforce_gates(wf), "source": prov, "ai_generated": True, "warnings": warnings}
         except Exception as exc:  # noqa: BLE001
             warnings.append(f"Bedrock output rejected ({type(exc).__name__}); used template compiler.")

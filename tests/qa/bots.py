@@ -63,7 +63,7 @@ async def bot(i, c, stop):
         elif r < 0.9 and role in ("ops", "ai_lead", "researcher", "founder"):
             await call(c, role, "POST", "/api/projects/1/tasks", json={"title": f"bot task {i}-{rnd.randint(0, 9999)}", "est_hours": 4})
         elif r < 0.95 and role in ("hr", "founder", "ops"):
-            await call(c, role, "POST", "/api/time-entries", json={"employee_id": 1 + i % 20, "project_id": 1, "day": "2027-01-04", "hours": 1})
+            await call(c, role, "POST", "/api/time-entries", json={"employee_id": 1 + i % 20, "project_id": 1, "day": "2026-12-10", "hours": 1})
         else:
             await call(c, role, "POST", "/api/simulate", json={"kind": "customer_lost", "customer_id": 1}) if role in ("founder", "ops", "finance") else await call(c, role, "GET", "/api/meta")
         await asyncio.sleep(rnd.uniform(0, 0.05))

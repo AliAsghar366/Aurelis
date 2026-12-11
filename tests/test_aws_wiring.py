@@ -201,3 +201,24 @@ def test_cognito_signup_confirm_login_and_token_access(client, monkeypatch):
     assert all("email" not in p for p in client.get("/api/personas").json())
     feats = client.get("/api/features").json()
     assert {s["key"]: s["status"] for s in feats["aws"]}["cognito"] in ("live", "aws-ready")
+
+
+def test_bedrock_workflow_shapes_are_normalised():
+    """Real model output seen in production: objects instead of text, role names in words."""
+    from backend.app.services import ai
+    raw = {"name": "Overdue Invoice Reminder", "trigger": {"type": "time", "condition": "7 days overdue"},
+           "inputs": [{"name": "customer_invoice", "type": "object"}], "conditions": [{"type": "overdue", "value": "7 days"}],
+           "steps": [{"type": "notify", "label": "Remind Customer", "owner_role": "Customer Service", "requires_approval": False},
+                     {"type": "task", "label": "Review Payment", "owner_role": "Finance"}],
+           "exceptions": [], "audit": {"log_event": True, "log_details": "Invoice ID"}}
+    wf = ai.WorkflowDef.model_validate(ai._coerce_workflow(raw)).model_dump()
+    assert wf["steps"][0]["owner_role"] == "cs" and wf["steps"][1]["owner_role"] == "finance"
+    assert "7 days" in wf["trigger"] and wf["audit"] and ai._enforce_gates(wf)["steps"][0]["requires_approval"] is True
+
+
+def test_bedrock_plan_milestones_counted_from_one_are_accepted():
+    from backend.app.services import ai
+    raw = {"milestones": [{"name": "Kick-off", "week_fraction": 0.3}, {"name": "Delivery", "week_fraction": 1.0}],
+           "tasks": [{"title": "Define scope", "skill": "pm", "est_hours": 8, "milestone": 1}, {"title": "Ship it", "skill": "backend", "est_hours": 20, "milestone": 2}]}
+    plan = ai.ProjectPlan.model_validate(ai._zero_based(raw))
+    assert [t.milestone for t in plan.tasks] == [0, 1]
