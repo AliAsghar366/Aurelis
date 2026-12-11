@@ -26,6 +26,7 @@
     ["s3", "S3", "Audit exports"], ["cloudwatch", "CloudWatch", "Dashboards & alarms"]];
 
   function renderStatic() {
+    $$("#stage .ci").forEach(el => { const n = el.textContent.replace("ICON:", ""); el.innerHTML = typeof icon === "function" ? icon(n, 16) : ""; });
     $("#l-feature-grid").innerHTML = FEATURES.map(([img, t, d]) => `<article class="l-card reveal" data-r><img src="/static/assets/illustrations/${img}.svg" alt="" loading="lazy"><h3>${esc(t)}</h3><p>${esc(d)}</p></article>`).join("");
     $("#l-flow").innerHTML = AWS.map(([k, n, d], i) => `<div class="l-step reveal" data-r><img src="/static/assets/aws/${k}.svg" alt=""><b>${esc(n)}</b><small>${esc(d)}</small></div>${i < AWS.length - 1 ? '<span class="l-arrow reveal" data-r aria-hidden="true">→</span>' : ""}`).join("");
   }
@@ -45,6 +46,23 @@
     $("#l-stats").innerHTML = stats.map(([n, l]) => `<div class="l-stat reveal" data-r><b data-count="${n}">${n}</b><span>${esc(l)}</span></div>`).join("");
     $$("[data-enter]").forEach(b => b.onclick = () => enter(b.dataset.enter));
     motionInit();
+  }
+
+  /* pointer tilt: the stage rotates a few degrees toward the cursor; billboard cards keep facing the viewer */
+  function tilt() {
+    const art = $("#l-art"), st = $("#stage"); if (!art || !st) return;
+    const base = { rx: 56, rz: -36 }, cur = { ...base }, tgt = { ...base }; let raf = 0, idle = 0;
+    art.addEventListener("pointermove", e => { const r = art.getBoundingClientRect(); const px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5;
+      tgt.rx = base.rx - py * 14; tgt.rz = base.rz + px * 22; kick(); });
+    art.addEventListener("pointerleave", () => { tgt.rx = base.rx; tgt.rz = base.rz; kick(); });
+    function kick() { if (!raf) raf = requestAnimationFrame(step); }
+    function step(t) {
+      idle += .004; const drift = Math.sin(idle) * 2.5;   // slow ambient sway
+      cur.rx += (tgt.rx - cur.rx) * .08; cur.rz += (tgt.rz + drift - cur.rz) * .06;
+      st.style.setProperty("--rx", cur.rx.toFixed(2) + "deg"); st.style.setProperty("--rz", cur.rz.toFixed(2) + "deg");
+      raf = document.body.classList.contains("landing-on") ? requestAnimationFrame(step) : 0;
+    }
+    window.addEventListener("landing-shown", kick); kick();
   }
 
   function enter(id) { document.body.style.pointerEvents = "none"; window.enterApp(id).finally(() => { document.body.style.pointerEvents = ""; }); }
@@ -71,9 +89,12 @@
     if (!animate || reduce) { $$(".reveal,[data-r]").forEach(el => el.style.opacity = 1); return; }
     $$("[data-r]").forEach(el => { if (!el.dataset.mo) { el.dataset.mo = 1; el.style.opacity = 0; } });
     $$("[data-r]").filter(el => el.closest(".l-hero")).forEach((el, i) => animate(el, { opacity: [0, 1], transform: ["translateY(24px)", "translateY(0)"] }, { duration: .7, delay: .08 * i, ease: [.22, 1, .36, 1] }));
-    animate("#hero-art", { opacity: [0, 1], transform: ["scale(.92) translateY(20px)", "scale(1) translateY(0)"] }, { duration: .9, ease: [.22, 1, .36, 1] });
     if (!started) { started = true;
-      animate("#hero-art", { transform: ["translateY(0px)", "translateY(-10px)", "translateY(0px)"] }, { duration: 6, repeat: Infinity, ease: "easeInOut", delay: 1 });
+      animate(".scene", { opacity: [0, 1] }, { duration: .8 });
+      animate(".plate", { opacity: [0, 1], scale: [.6, 1] }, { duration: 1, ease: [.22, 1, .36, 1] });
+      animate(".core .bob", { opacity: [0, 1] }, { duration: .6, delay: .35 });
+      animate("#stage .cf", { opacity: [0, 1], y: [30, 0], scale: [.8, 1] }, { delay: stagger(.12, { startDelay: .55 }), type: "spring", stiffness: 260, damping: 18 });
+      tilt();
       $$("[data-chip]").forEach((c, i) => animate(c, { opacity: [0, 1], transform: ["translateY(14px) scale(.9)", "translateY(0) scale(1)"] }, { duration: .6, delay: .9 + i * .2 }).then?.(() =>
         animate(c, { transform: ["translateY(0px)", `translateY(${i % 2 ? 8 : -8}px)`, "translateY(0px)"] }, { duration: 4 + i, repeat: Infinity, ease: "easeInOut" })));
       scroll && scroll(animate("#l-progress", { transform: ["scaleX(0)", "scaleX(1)"] }, { ease: "linear" }));

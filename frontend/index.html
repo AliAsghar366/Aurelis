@@ -26,8 +26,28 @@
    <p class="lead" data-r>AURELIS links customers, projects, people, GPUs and cash in a single live graph. It tells you whether a deal is safe to accept, who has to approve it, and what changes if something goes wrong.</p>
    <div class="l-cta" data-r><a class="btn orange" href="#l-signup">Create your account</a><a class="btn glass-btn" href="#l-demos">Try a demo account</a></div>
    <div class="l-trust" data-r><span><i class="dot-ok"></i>Every action audited</span><span><i class="dot-ok"></i>Roles enforced by the API</span><span><i class="dot-ok"></i>Humans approve what matters</span></div></div>
-  <div class="l-art"><img id="hero-art" class="hero-art" src="/static/assets/hero-graph.svg" alt="Business graph linking customers, projects, people, compute and cash">
-   <span class="chip c1" data-chip><i class="dot-ok"></i>Margin 31.5% · safe to accept</span><span class="chip c2" data-chip>Approval waiting · Founder</span><span class="chip c3" data-chip>Audit chain verified</span></div>
+  <div class="l-art" id="l-art" aria-label="3D view of the AURELIS business graph: customers, projects, people, compute, cash and approvals connected to one core" role="img">
+   <div class="scene"><div class="stage" id="stage">
+    <div class="plate"></div><div class="plate-grid"></div>
+    <div class="ring r1"><i></i><i></i><i></i></div><div class="ring r2"><i></i><i></i></div>
+    <svg class="wires" viewBox="0 0 460 460" aria-hidden="true">
+     <g stroke="#2f6bff" stroke-opacity=".55" stroke-width="2.2" fill="none" class="wire">
+      <path id="w1" d="M230 230 L78 96"/><path id="w2" d="M230 230 L392 84"/><path id="w3" d="M230 230 L64 352"/><path id="w4" d="M230 230 L398 372"/><path id="w5" d="M230 230 L232 34"/><path id="w6" d="M230 230 L236 430"/></g>
+     <g fill="#FF9900"><circle r="5"><animateMotion dur="2.8s" repeatCount="indefinite"><mpath href="#w1"/></animateMotion></circle>
+      <circle r="5"><animateMotion dur="3.4s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1"><mpath href="#w2"/></animateMotion></circle>
+      <circle r="5"><animateMotion dur="3.1s" repeatCount="indefinite"><mpath href="#w4"/></animateMotion></circle>
+      <circle r="5"><animateMotion dur="3.9s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1"><mpath href="#w3"/></animateMotion></circle>
+      <circle r="5"><animateMotion dur="3.6s" repeatCount="indefinite"><mpath href="#w5"/></animateMotion></circle></g></svg>
+    <div class="core"><div class="bob"><span class="f top"><svg viewBox="0 0 40 40" width="74" height="74" aria-hidden="true"><path d="M20 7l8.6 18.5h-4.2l-1.6-3.9h-5.6l-1.6 3.9h-4.2z" fill="#fff"/><path d="M9 30.5c7.5 4.2 14.5 4.2 22 0" stroke="#FF9900" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
+     <span class="f s"></span><span class="f e"></span><span class="f n"></span><span class="f w"></span></div></div>
+    <div class="nd" style="left:78px;top:96px;--h:96px" data-node><span class="stem"></span><span class="glow"></span><div class="bb"><div class="cf"><span class="ci b">ICON:handshake</span><b>Customers</b></div></div></div>
+    <div class="nd" style="left:392px;top:84px;--h:120px" data-node><span class="stem"></span><span class="glow"></span><div class="bb"><div class="cf"><span class="ci o">ICON:kanban</span><b>Projects</b></div></div></div>
+    <div class="nd" style="left:64px;top:352px;--h:70px" data-node><span class="stem"></span><span class="glow"></span><div class="bb"><div class="cf"><span class="ci g">ICON:users</span><b>People</b></div></div></div>
+    <div class="nd" style="left:398px;top:372px;--h:84px" data-node><span class="stem"></span><span class="glow"></span><div class="bb"><div class="cf"><span class="ci s">ICON:cpu</span><b>GPU compute</b></div></div></div>
+    <div class="nd" style="left:232px;top:34px;--h:150px" data-node><span class="stem"></span><span class="glow"></span><div class="bb"><div class="cf"><span class="ci o">ICON:wallet</span><b>Cash</b></div></div></div>
+    <div class="nd" style="left:236px;top:430px;--h:60px" data-node><span class="stem"></span><span class="glow"></span><div class="bb"><div class="cf"><span class="ci b">ICON:badge-check</span><b>Approvals</b></div></div></div>
+   </div></div>
+   <span class="chip c1" data-chip><i class="dot-ok"></i>Margin checked before you say yes</span><span class="chip c2" data-chip>Approval routed · Founder</span><span class="chip c3" data-chip>Audit chain verified</span></div>
  </section>
  <section class="l-stats" id="l-stats"></section>
  <section class="l-sec" id="l-features"><h2 data-r>Everything a founder checks, in one place</h2><p class="sub" data-r>Each module reads the same records, so the answer on the dashboard is the answer in finance, delivery and the audit trail.</p>
