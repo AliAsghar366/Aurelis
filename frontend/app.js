@@ -8,7 +8,7 @@ const num = (v, d = 1) => v == null ? "n/a" : Number(v).toLocaleString(undefined
 const state = { ccy: localStorage.getItem("ccy") || "USD", persona: localStorage.getItem("persona") || "1", me: null, meta: null, route: "overview", params: {}, personas: [] };
 
 async function api(method, url, body) {
-  const res = await fetch("/api" + url, { method, headers: { "Content-Type": "application/json", "X-Persona": state.persona }, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch("/api" + url, { method, headers: { "Content-Type": "application/json", "X-Persona": state.persona, ...(localStorage.getItem("token") ? { Authorization: "Bearer " + localStorage.getItem("token") } : {}) }, body: body ? JSON.stringify(body) : undefined });
   let data = null; try { data = await res.json(); } catch (e) { /* empty */ }
   if (!res.ok) { const d = data && data.detail; const msg = Array.isArray(d) ? d.map(x => (x.loc || []).slice(-1) + ": " + x.msg).join("; ") : (d || res.statusText); const err = new Error(msg); err.status = res.status; throw err; }
   return data;
@@ -664,7 +664,9 @@ async function boot() {
   state.personas = await get("/personas").catch(() => []); state.meta = await get("/meta");
   if (!state.personas.find(p => String(p.id) === state.persona)) state.persona = String(state.personas[0]?.id || 1);
   $("#persona-select").innerHTML = state.personas.map(p => `<option value="${p.id}" ${String(p.id) === state.persona ? "selected" : ""}>${esc(p.name)} — ${esc(p.title)}</option>`).join("");
-  state.me = await get("/me"); $("#approvals-count").textContent = state.me.pending_approvals; $("#cmd-ico").innerHTML = icon("sparkles", 18);
+  state.me = await get("/me");
+  if (localStorage.getItem("token")) { const sel = $("#persona-select"); sel.innerHTML = `<option>${esc(state.me.name)} — ${esc(state.me.title)}</option>`; sel.disabled = true; } else $("#persona-select").disabled = false;
+  $("#approvals-count").textContent = state.me.pending_approvals; $("#cmd-ico").innerHTML = icon("sparkles", 18);
   $("#meta-foot").innerHTML = `AI: ${esc(state.meta.ai_provider)} · AWS: ${state.meta.aws_enabled ? "live" : "local mode"}<br>Autonomy: ${esc(state.meta.autonomy_mode)} · ${state.meta.today}`;
   const hash = location.hash.replace("#", ""); if (PAGES[hash] && can((NAV.find(n => n[0] === hash) || [])[3])) state.route = hash; else if (!can((NAV.find(n => n[0] === state.route) || [])[3])) state.route = "overview";
   renderNav(); render();
@@ -679,9 +681,10 @@ $("#cmdbar").onsubmit = e => { e.preventDefault(); const t = $("#cmd-input").val
 /* session: the home page shows until someone signs up or opens a demo account (stored on this device only) */
 function showApp() { document.body.classList.remove("landing-on"); }
 function showLanding() { document.body.classList.add("landing-on"); window.scrollTo(0, 0); window.dispatchEvent(new Event("landing-shown")); }
-function enterApp(personaId) {
+function enterApp(personaId, token) {
+  if (token) localStorage.setItem("token", token); else localStorage.removeItem("token");
   state.persona = String(personaId); localStorage.setItem("persona", state.persona); localStorage.setItem("session", "1"); state.params = {}; state.route = "overview"; location.hash = "";
   showApp(); return boot().catch(e => { $("#main").innerHTML = err(e); });
 }
-$("#signout-btn").onclick = () => { localStorage.removeItem("session"); showLanding(); };
+$("#signout-btn").onclick = () => { localStorage.removeItem("session"); localStorage.removeItem("token"); showLanding(); };
 if (localStorage.getItem("session")) { showApp(); boot().catch(e => { $("#main").innerHTML = err(e); }); } else window.dispatchEvent(new Event("landing-shown"));

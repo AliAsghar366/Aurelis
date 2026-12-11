@@ -57,12 +57,22 @@
  <section class="l-sec" id="l-signup"><h2 data-r>Create your account</h2><p class="sub" data-r>Join the NUVIO AI workspace with the role you work in. You see only what that role allows.</p>
   <div class="l-signup"><div class="l-panel reveal" data-r><h3>What you get</h3><p style="margin:0;opacity:.9">Your own member in the shared workspace, ready in seconds.</p>
     <ul><li>Dashboards and records for your role</li><li>Approvals routed to the right person</li><li>Every action recorded in a tamper-evident audit trail</li></ul></div>
-   <form class="l-form reveal" id="signup-form" data-r novalidate><label for="su-name">Full name</label><input id="su-name" name="name" autocomplete="name" required minlength="2" maxlength="60">
+   <div class="l-form reveal" id="auth-card" data-r>
+    <div class="l-tabs" id="auth-tabs" hidden role="tablist"><button type="button" class="on" data-mode="signup" role="tab">Create account</button><button type="button" data-mode="signin" role="tab">Sign in</button></div>
+    <form id="signup-form" novalidate><label for="su-name">Full name</label><input id="su-name" name="name" autocomplete="name" required minlength="2" maxlength="60">
     <label for="su-email">Work email</label><input id="su-email" name="email" type="email" autocomplete="email" required>
+    <div id="su-pw-wrap" hidden><label for="su-pw">Password</label><input id="su-pw" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128"><div class="fine">At least 8 characters with upper-case, lower-case and a number.</div></div>
     <label for="su-company">Company <span class="mute">(optional)</span></label><input id="su-company" name="company" autocomplete="organization" maxlength="80">
     <label for="su-role">Your role</label><select id="su-role" name="role"></select>
     <button class="btn orange" id="su-btn">Sign up and open my workspace</button><div class="msg" id="su-msg" role="status" aria-live="polite"></div>
-    <div class="fine">No password is collected in this workspace. Your account is identified by its member ID on this device.</div></form></div></section>
+    <div class="fine" id="su-fine">No password is collected in this workspace. Your account is identified by its member ID on this device.</div></form>
+    <form id="signin-form" novalidate hidden><label for="si-email">Email</label><input id="si-email" type="email" autocomplete="email" required>
+    <label for="si-pw">Password</label><input id="si-pw" type="password" autocomplete="current-password" required>
+    <button class="btn orange" id="si-btn">Sign in</button><div class="msg" id="si-msg" role="status" aria-live="polite"></div></form>
+    <form id="code-form" novalidate hidden><p style="margin:0 0 6px">We sent a 6-digit code to <b id="code-email"></b>. Enter it to verify your email.</p>
+    <label for="cf-code">Verification code</label><input id="cf-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>
+    <button class="btn orange" id="cf-btn">Verify and continue</button><button type="button" class="btn glass-btn" id="cf-resend" style="margin-top:8px">Send a new code</button><div class="msg" id="cf-msg" role="status" aria-live="polite"></div></form>
+   </div></div></section>
  <section class="l-sec" id="l-demos"><h2 data-r>Or explore with a demo account</h2><p class="sub" data-r>Eight ready-made team members, each with different permissions. Switch between them any time from the top bar.</p>
   <div class="l-demos" id="l-demos-grid"><div class="small mute">Loading accounts…</div></div></section>
  <footer class="l-foot"><div class="aws-chip"><span class="aws-dot"></span>Built on AWS</div><div>AURELIS · NUVIO AI workspace · Founded by Ali Asghar</div></footer>

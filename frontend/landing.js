@@ -36,6 +36,9 @@
       fetch("/api/features").then(r => r.json()).catch(() => null),
       fetch("/api/personas").then(r => r.json()).catch(() => []),
       fetch("/api/signup/roles").then(r => r.json()).catch(() => [])]);
+    const meta = await fetch("/api/meta").then(r => r.json()).catch(() => ({}));
+    cognito = !!meta.cognito;
+    if (cognito) { $("#auth-tabs").hidden = false; $("#su-pw-wrap").hidden = false; $("#su-pw").required = true; $("#su-fine").textContent = "We email you a 6-digit code to verify your address. Passwords are handled by Amazon Cognito."; $("#su-btn").textContent = "Create account"; }
     const demos = personas.slice(0, 8);
     $("#l-demos-grid").innerHTML = demos.map(p => `<article class="l-demo reveal" data-r><div class="l-avatar" aria-hidden="true">${esc(p.name.split(" ").map(w => w[0]).slice(0, 2).join(""))}</div>
       <div><b>${esc(p.name)}</b><div class="role">${esc(p.title)}</div></div><span class="pill plain">${esc(p.role.replace("_", " "))}</span><p>${esc(BLURB[p.role] || "")}</p>
@@ -65,23 +68,59 @@
     window.addEventListener("landing-shown", kick); kick();
   }
 
-  function enter(id) { document.body.style.pointerEvents = "none"; window.enterApp(id).finally(() => { document.body.style.pointerEvents = ""; }); }
+  function enter(id, token) { document.body.style.pointerEvents = "none"; window.enterApp(id, token).finally(() => { document.body.style.pointerEvents = ""; }); }
+
+  const post = async (url, body) => {
+    const res = await fetch("/api" + url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(Array.isArray(data.detail) ? data.detail.map(x => x.msg).join("; ") : (data.detail || "Something went wrong")); e.status = res.status; throw e; }
+    return data;
+  };
+  const say = (id, text, bad) => { const m = $(id); m.className = "msg" + (bad ? " err" : ""); m.textContent = text || ""; };
+  const emailOk = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+  let cognito = false, pending = null;
+  const show = which => { ["signup-form", "signin-form", "code-form"].forEach(id => $("#" + id).hidden = id !== which);
+    $$("#auth-tabs button").forEach(b => b.classList.toggle("on", (b.dataset.mode === "signin") === (which === "signin-form"))); };
+  $$("#auth-tabs button").forEach(b => b.onclick = () => show(b.dataset.mode === "signin" ? "signin-form" : "signup-form"));
 
   $("#signup-form").onsubmit = async e => {
-    e.preventDefault(); const f = e.target, msg = $("#su-msg"), btn = $("#su-btn"); msg.className = "msg"; msg.textContent = "";
+    e.preventDefault(); const f = e.target, btn = $("#su-btn"); say("#su-msg", "");
     const body = { name: f.name.value.trim(), email: f.email.value.trim(), company: f.company.value.trim(), role: f.role.value };
-    if (body.name.length < 2) { msg.className = "msg err"; msg.textContent = "Enter your full name."; return f.name.focus(); }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email)) { msg.className = "msg err"; msg.textContent = "Enter a valid work email."; return f.email.focus(); }
-    if (!body.role) { msg.className = "msg err"; msg.textContent = "Choose your role."; return f.role.focus(); }
+    if (body.name.length < 2) { say("#su-msg", "Enter your full name.", 1); return f.name.focus(); }
+    if (!emailOk(body.email)) { say("#su-msg", "Enter a valid work email.", 1); return f.email.focus(); }
+    if (!body.role) { say("#su-msg", "Choose your role.", 1); return f.role.focus(); }
+    if (cognito) { body.password = f.password.value; if (body.password.length < 8) { say("#su-msg", "Choose a password of at least 8 characters.", 1); return f.password.focus(); } }
     btn.disabled = true; btn.textContent = "Creating your account…";
     try {
-      const res = await fetch("/api/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(Array.isArray(data.detail) ? data.detail.map(x => x.msg).join("; ") : (data.detail || "Could not create the account"));
-      msg.textContent = `Welcome, ${data.name.split(" ")[0]}! Opening your workspace…`;
-      if (animate && !reduce) animate("#signup-form", { scale: [1, 1.02, 1] }, { duration: .5 });
-      setTimeout(() => enter(data.id), 600);
-    } catch (err) { msg.className = "msg err"; msg.textContent = err.message; btn.disabled = false; btn.textContent = "Sign up and open my workspace"; }
+      const data = await post(cognito ? "/auth/signup" : "/signup", body);
+      if (cognito) { pending = { email: body.email.toLowerCase(), password: body.password }; $("#code-email").textContent = pending.email; show("code-form"); $("#cf-code").focus(); }
+      else { say("#su-msg", `Welcome, ${data.name.split(" ")[0]}! Opening your workspace…`); if (animate && !reduce) animate("#auth-card", { scale: [1, 1.02, 1] }, { duration: .5 }); setTimeout(() => enter(data.id), 600); }
+    } catch (err) { say("#su-msg", err.message, 1); }
+    btn.disabled = false; btn.textContent = cognito ? "Create account" : "Sign up and open my workspace";
+  };
+
+  async function signIn(email, password, msgId) {
+    const data = await post("/auth/login", { email, password });
+    say(msgId, `Welcome, ${data.user.name.split(" ")[0]}! Opening your workspace…`);
+    setTimeout(() => enter(data.user.id, data.access_token), 400);
+  }
+  $("#code-form").onsubmit = async e => {
+    e.preventDefault(); const btn = $("#cf-btn"); say("#cf-msg", ""); btn.disabled = true;
+    try { await post("/auth/confirm", { email: pending.email, code: $("#cf-code").value.trim() }); await signIn(pending.email, pending.password, "#cf-msg"); }
+    catch (err) { say("#cf-msg", err.message, 1); }
+    btn.disabled = false;
+  };
+  $("#cf-resend").onclick = async () => { try { await post("/auth/resend", { email: pending.email }); say("#cf-msg", "A new code is on its way."); } catch (err) { say("#cf-msg", err.message, 1); } };
+  $("#signin-form").onsubmit = async e => {
+    e.preventDefault(); const email = $("#si-email").value.trim(), pw = $("#si-pw").value, btn = $("#si-btn"); say("#si-msg", "");
+    if (!emailOk(email) || !pw) return say("#si-msg", "Enter your email and password.", 1);
+    btn.disabled = true;
+    try { await signIn(email.toLowerCase(), pw, "#si-msg"); }
+    catch (err) {
+      if (err.message === "not_confirmed") { pending = { email: email.toLowerCase(), password: pw }; $("#code-email").textContent = pending.email; try { await post("/auth/resend", { email: pending.email }); } catch (x) { /* shown on the code form */ } show("code-form"); say("#cf-msg", "Your email isn't verified yet. We sent a new code."); }
+      else say("#si-msg", err.message, 1);
+    }
+    btn.disabled = false;
   };
 
   let started = false;

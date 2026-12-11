@@ -37,6 +37,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(30))
     title: Mapped[str] = mapped_column(String(80))
     employee_id: Mapped[Optional[int]] = mapped_column(ForeignKey("employees.id"), nullable=True)
+    email: Mapped[Optional[str]] = mapped_column(String(120), nullable=True, unique=True, index=True)  # set for self-signed-up members
 
 
 class Leave(Base):

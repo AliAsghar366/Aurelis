@@ -5,6 +5,7 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Optional
 
+from .services import auth as auth_svc
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, or_
@@ -52,6 +53,7 @@ def meta(db: Session = Depends(get_db)):
     return {"app": "AURELIS", "company": "NUVIO AI",
             "today": today().isoformat(), "ai_provider": ai.provider_name(), "aws_enabled": aws_enabled(),
             "s3_export": aws_enabled() and bool(os.environ.get("AURELIS_EXPORT_BUCKET")),
+            "cognito": auth_svc.enabled(),
             "autonomy_mode": get_setting(db, "autonomy_mode")["mode"],
             "pkr_per_usd": get_setting(db, "pkr_per_usd")["value"]}
 
@@ -83,24 +85,95 @@ def signup_roles():
 def signup(body: SignupIn, db: Session = Depends(get_db)):
     """Create a workspace member. The founder role is not self-service; every role is still enforced by the API.
     The account is identified by its id (no password is collected)."""
+    if auth_svc.enabled():
+        raise HTTPException(409, "Create your account with a password (email verification is on)")
     if body.role not in SIGNUP_ROLES:
         raise HTTPException(422, "Choose one of the available roles")
     name = " ".join(body.name.split())
     email = body.email.strip().lower()
+    if db.scalar(select(m.User).where(m.User.email == email)):
+        raise HTTPException(409, "An account with this email already exists")
     if db.scalar(select(func.count(m.User.id))) >= MAX_SIGNUPS + 8:
         raise HTTPException(429, "Sign-ups are paused for this workspace")
-    user = m.User(name=name, role=body.role, title=SIGNUP_ROLES[body.role])
+    user = m.User(name=name, role=body.role, title=SIGNUP_ROLES[body.role], email=email)
     db.add(user)
     db.flush()
     audit(db, f"{name} ({body.role})", "account.signed_up", "user", user.id,
           {"email": email, "company": " ".join(body.company.split()), "role": body.role})
     db.commit()
-    return to_dict(user)
+    return {k: v for k, v in to_dict(user).items() if k != "email"}
+
+
+class PasswordSignupIn(SignupIn):
+    password: str = Field(min_length=8, max_length=128)
+
+
+class ConfirmIn(BaseModel):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=120)
+    code: str = Field(min_length=4, max_length=12, pattern=r"^[0-9]+$")
+
+
+class LoginIn(BaseModel):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=120)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class EmailIn(BaseModel):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=120)
+
+
+@router.post("/auth/signup", status_code=201)
+def auth_signup(body: PasswordSignupIn, db: Session = Depends(get_db)):
+    """Create the account in Amazon Cognito (sends a verification code) and the matching workspace member."""
+    if not auth_svc.enabled():
+        raise HTTPException(409, "Password sign-up is not connected on this deployment")
+    if body.role not in SIGNUP_ROLES:
+        raise HTTPException(422, "Choose one of the available roles")
+    name = " ".join(body.name.split())
+    email = body.email.strip().lower()
+    if db.scalar(select(m.User).where(m.User.email == email)):
+        raise HTTPException(409, "An account with this email already exists. Sign in instead.")
+    if db.scalar(select(func.count(m.User.id))) >= MAX_SIGNUPS + 8:
+        raise HTTPException(429, "Sign-ups are paused for this workspace")
+    auth_svc.sign_up(email, body.password, name)
+    user = m.User(name=name, role=body.role, title=SIGNUP_ROLES[body.role], email=email)
+    db.add(user)
+    db.flush()
+    audit(db, f"{name} ({body.role})", "account.signed_up", "user", user.id,
+          {"email": email, "company": " ".join(body.company.split()), "role": body.role, "via": "cognito"})
+    db.commit()
+    return {"status": "confirmation_required", "email": email}
+
+
+@router.post("/auth/confirm")
+def auth_confirm(body: ConfirmIn):
+    auth_svc.confirm(body.email.strip().lower(), body.code)
+    return {"status": "confirmed"}
+
+
+@router.post("/auth/resend")
+def auth_resend(body: EmailIn):
+    auth_svc.resend(body.email.strip().lower())
+    return {"status": "sent"}
+
+
+@router.post("/auth/login")
+def auth_login(body: LoginIn, db: Session = Depends(get_db)):
+    email = body.email.strip().lower()
+    tokens = auth_svc.login(email, body.password)
+    user = db.scalar(select(m.User).where(m.User.email == email))
+    if not user:
+        raise HTTPException(401, "No workspace member for this account.")
+    audit(db, f"{user.name} ({user.role})", "account.signed_in", "user", user.id, {"via": "cognito"})
+    db.commit()
+    return {**tokens, "user": {k: v for k, v in to_dict(user).items() if k != "email"}}
 
 
 @router.get("/personas")
 def personas(db: Session = Depends(get_db)):
-    return [to_dict(u) for u in db.scalars(select(m.User).order_by(m.User.id))]
+    cognito = auth_svc.enabled()
+    return [{k: v for k, v in to_dict(u).items() if k != "email"} for u in db.scalars(select(m.User).order_by(m.User.id))
+            if not (cognito and u.email)]
 
 
 @router.get("/me")

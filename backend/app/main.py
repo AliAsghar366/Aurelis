@@ -31,6 +31,7 @@ def init_db() -> None:
         lock.execute(text("SELECT pg_advisory_lock(424242)"))
     try:
         Base.metadata.create_all(engine)
+        _add_missing_columns()
         with SessionLocal() as db:
             empty = db.scalar(select(m.User).limit(1)) is None
         if empty:
@@ -41,6 +42,16 @@ def init_db() -> None:
         if lock is not None:
             lock.execute(text("SELECT pg_advisory_unlock(424242)"))
             lock.close()
+
+
+def _add_missing_columns() -> None:
+    """Databases created before a column existed get it added (create_all only creates missing tables)."""
+    from sqlalchemy import inspect as sa_inspect
+    cols = {c["name"] for c in sa_inspect(engine).get_columns("users")}
+    if "email" not in cols:
+        with engine.begin() as c:
+            c.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR(120)"))
+            c.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email)"))
 
 
 _ready = {"done": False}

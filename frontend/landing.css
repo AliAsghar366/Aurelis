@@ -98,3 +98,8 @@ body:not(.landing-on) #landing{display:none}
 @media (max-width:900px){.l-art{height:500px}.scene{transform:scale(.8)}}
 @media (max-width:560px){.l-art{height:400px}.scene{transform:scale(.62)}.l-art .chip{font-size:11px}.l-art .c1{bottom:4%}}
 @media (prefers-reduced-motion:reduce){.wire path,.ring,.core .bob{animation:none}}
+
+.l-tabs{display:flex;gap:6px;padding:4px;border-radius:12px;background:rgba(47,107,255,.08);margin-bottom:6px}
+.l-tabs button{flex:1;padding:9px;border:0;border-radius:9px;background:transparent;font:600 13.5px Inter,sans-serif;color:var(--squid);cursor:pointer}
+.l-tabs button.on{background:#fff;box-shadow:0 2px 8px rgba(23,62,168,.15);color:var(--blue-deep)}
+.l-form .glass-btn{width:100%}[hidden]{display:none!important}

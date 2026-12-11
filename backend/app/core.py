@@ -77,14 +77,26 @@ class Actor:
         return f"{self.user.name} ({self.user.role})"
 
 
-def current_actor(x_persona: Optional[str] = Header(default=None), db: Session = Depends(get_db)) -> Actor:
-    """DEMO role switcher: the persona id is sent in X-Persona. Permissions are still
-    enforced on the backend for every request. Production must replace this with Amazon Cognito/JWT."""
+def current_actor(x_persona: Optional[str] = Header(default=None), authorization: Optional[str] = Header(default=None),
+                  db: Session = Depends(get_db)) -> Actor:
+    """A Cognito access token (Authorization: Bearer) identifies a signed-in member by verified email.
+    Otherwise the demo role switcher applies: the persona id is sent in X-Persona. Permissions are enforced
+    on the backend for every request either way. Members who signed up with a password cannot be selected
+    through the switcher once Cognito is connected."""
+    from .services import auth
+    if authorization and authorization.lower().startswith("bearer "):
+        email = auth.email_for_token(authorization[7:].strip())
+        user = db.scalar(select(m.User).where(m.User.email == email))
+        if not user:
+            raise HTTPException(401, "No workspace member for this account.")
+        return Actor(user)
     if not x_persona or not x_persona.isdigit():
-        raise HTTPException(401, "Select a demo persona (X-Persona header).")
+        raise HTTPException(401, "Sign in, or select a demo persona (X-Persona header).")
     user = db.get(m.User, int(x_persona))
     if not user:
         raise HTTPException(401, "Unknown persona.")
+    if user.email and auth.enabled():
+        raise HTTPException(401, "This account signs in with its password.")
     return Actor(user)
 
 

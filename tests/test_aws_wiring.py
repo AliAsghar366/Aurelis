@@ -57,12 +57,12 @@ def test_bedrock_narration_keeps_numbers(monkeypatch):
 
 def test_services_show_live_when_connected(as_, monkeypatch):
     before = {s["key"]: s["status"] for s in as_("founder", "GET", "/api/features").json()["aws"]}
-    assert before["s3"] == "aws-ready" and before["cognito"] == "roadmap"
+    assert before["s3"] == "aws-ready" and before["cognito"] == "aws-ready"
     for k, v in {"AURELIS_AWS_ENABLED": "1", "AURELIS_EVENT_BUS": "b", "AURELIS_BEDROCK_MODEL": "m",
-                 "AURELIS_DB_HOST": "h", "AURELIS_EXPORT_BUCKET": "x", "AURELIS_AWS_STACK": "s"}.items():
+                 "AURELIS_DB_HOST": "h", "AURELIS_EXPORT_BUCKET": "x", "AURELIS_AWS_STACK": "s", "AURELIS_COGNITO_CLIENT_ID": "c"}.items():
         monkeypatch.setenv(k, v)
     after = {s["key"]: s["status"] for s in as_("founder", "GET", "/api/features").json()["aws"]}
-    assert all(v == "live" for k, v in after.items() if k != "cognito") and after["cognito"] == "roadmap"
+    assert all(v == "live" for v in after.values())
 
 
 def test_internal_callback_uses_constant_time_secret(client, monkeypatch):
@@ -125,3 +125,79 @@ def test_bedrock_only_mode_keeps_events_in_process(as_, monkeypatch):
     assert status["machine-learning"] == "live" and status["eventbridge"] != "live" and status["s3"] != "live"
     r = as_("ops", "POST", "/api/ai/command", json={"text": "How are we doing?"})
     assert r.status_code == 200
+
+
+class FakeCognito:
+    def __init__(self):
+        self.users = {}  # email -> {"password","confirmed","code"}
+
+    def sign_up(self, ClientId, Username, Password, UserAttributes):
+        from botocore.exceptions import ClientError
+        if Username in self.users:
+            raise ClientError({"Error": {"Code": "UsernameExistsException"}}, "SignUp")
+        if len(Password) < 8:
+            raise ClientError({"Error": {"Code": "InvalidPasswordException"}}, "SignUp")
+        self.users[Username] = {"password": Password, "confirmed": False, "code": "123456"}
+        return {}
+
+    def confirm_sign_up(self, ClientId, Username, ConfirmationCode):
+        from botocore.exceptions import ClientError
+        u = self.users.get(Username)
+        if not u or u["code"] != ConfirmationCode:
+            raise ClientError({"Error": {"Code": "CodeMismatchException"}}, "ConfirmSignUp")
+        u["confirmed"] = True
+        return {}
+
+    def initiate_auth(self, ClientId, AuthFlow, AuthParameters):
+        from botocore.exceptions import ClientError
+        u = self.users.get(AuthParameters["USERNAME"])
+        if not u or u["password"] != AuthParameters["PASSWORD"]:
+            raise ClientError({"Error": {"Code": "NotAuthorizedException"}}, "InitiateAuth")
+        if not u["confirmed"]:
+            raise ClientError({"Error": {"Code": "UserNotConfirmedException"}}, "InitiateAuth")
+        return {"AuthenticationResult": {"AccessToken": "tok-" + AuthParameters["USERNAME"], "ExpiresIn": 3600}}
+
+    def get_user(self, AccessToken):
+        from botocore.exceptions import ClientError
+        email = AccessToken.removeprefix("tok-")
+        if email not in self.users:
+            raise ClientError({"Error": {"Code": "NotAuthorizedException"}}, "GetUser")
+        return {"UserAttributes": [{"Name": "email", "Value": email}, {"Name": "email_verified", "Value": "true"}]}
+
+
+def test_cognito_signup_confirm_login_and_token_access(client, monkeypatch):
+    from backend.app.services import auth
+    fake = FakeCognito()
+    monkeypatch.setenv("AURELIS_COGNITO_CLIENT_ID", "client123")
+    monkeypatch.setitem(auth._client_obj, "c", fake)
+    auth._cache.clear()
+    assert client.get("/api/meta").json()["cognito"] is True
+    # passwordless sign-up is closed once Cognito is on
+    assert client.post("/api/signup", json={"name": "Zed", "email": "z@example.com", "role": "hr"}).status_code == 409
+    body = {"name": "Sara Khan", "email": "Sara@Example.com", "company": "Acme", "role": "growth", "password": "Passw0rdOK"}
+    r = client.post("/api/auth/signup", json=body)
+    assert r.status_code == 201 and r.json()["status"] == "confirmation_required"
+    assert client.post("/api/auth/signup", json=body).status_code == 409
+    # cannot sign in before confirming
+    assert client.post("/api/auth/login", json={"email": "sara@example.com", "password": "Passw0rdOK"}).status_code == 403
+    assert client.post("/api/auth/confirm", json={"email": "sara@example.com", "code": "000000"}).status_code == 400
+    assert client.post("/api/auth/confirm", json={"email": "sara@example.com", "code": "123456"}).status_code == 200
+    assert client.post("/api/auth/login", json={"email": "sara@example.com", "password": "wrongpass"}).status_code == 401
+    r = client.post("/api/auth/login", json={"email": "sara@example.com", "password": "Passw0rdOK"})
+    assert r.status_code == 200
+    tok = r.json()["access_token"]
+    assert "email" not in r.json()["user"]
+    uid = r.json()["user"]["id"]
+    # the token opens the member's own role; the persona header cannot be used for this member
+    me = client.get("/api/me", headers={"Authorization": f"Bearer {tok}"})
+    assert me.status_code == 200 and me.json()["role"] == "growth" if "role" in me.json() else me.status_code == 200
+    assert client.get("/api/me", headers={"X-Persona": str(uid)}).status_code == 401
+    assert client.get("/api/admin/permissions", headers={"Authorization": f"Bearer {tok}"}).status_code == 403
+    assert client.get("/api/me", headers={"Authorization": "Bearer tok-nobody@example.com"}).status_code == 401
+    # demo accounts still work, and members with passwords are not listed in the switcher
+    assert client.get("/api/me", headers={"X-Persona": "1"}).status_code == 200
+    ids = [p["id"] for p in client.get("/api/personas").json()]
+    assert uid not in ids and 1 in ids
+    assert all("email" not in p for p in client.get("/api/personas").json())
+    feats = client.get("/api/features").json()
+    assert {s["key"]: s["status"] for s in feats["aws"]}["cognito"] in ("live", "aws-ready")

@@ -48,8 +48,8 @@ FEATURES = [
      "points": ["Backend-enforced RBAC for 8 roles", "SHA-256 hash-chained audit with one-click verification", "Autonomy modes and policy settings", "Event bus inspector"]},
     {"key": "assistant", "name": "AURELIS Assistant", "icon": "sparkles", "route": "overview", "perm": None, "status": "live",
      "points": ["Command bar for questions and workflow drafts", "Ctrl+K palette searching every record", "Provider-agnostic: template engine locally, Amazon Bedrock in AWS mode"]},
-    {"key": "sso", "name": "Single sign-on", "icon": "lock", "route": None, "perm": None, "status": "roadmap",
-     "points": ["Amazon Cognito user pools replacing the role switcher"]},
+    {"key": "sso", "name": "Sign-in & accounts", "icon": "lock", "route": None, "perm": None, "status": "roadmap",
+     "points": ["Email and password accounts in Amazon Cognito with verification codes", "Demo accounts stay available from the home page"]},
     {"key": "workspaces", "name": "Multi-team workspaces", "icon": "network", "route": None, "perm": None, "status": "roadmap",
      "points": ["Separate data scopes per business unit or client team"]},
     {"key": "integrations", "name": "External integrations", "icon": "workflow", "route": None, "perm": None, "status": "roadmap",
@@ -62,7 +62,7 @@ AWS_SERVICES = [
     {"key": "machine-learning", "name": "Amazon Bedrock", "role": "Plans, workflow compilation, assessment narration", "status": "aws-ready"},
     {"key": "rds", "name": "Amazon RDS (PostgreSQL)", "role": "System of record (password in Secrets Manager)", "status": "aws-ready"},
     {"key": "s3", "name": "Amazon S3", "role": "Signed audit-trail exports", "status": "aws-ready"},
-    {"key": "cognito", "name": "Amazon Cognito", "role": "Identity & SSO", "status": "roadmap"},
+    {"key": "cognito", "name": "Amazon Cognito", "role": "Email sign-in with verification codes", "status": "aws-ready"},
     {"key": "cloudwatch", "name": "Amazon CloudWatch", "role": "Event dashboard, logs, failed-event alarm", "status": "aws-ready"},
     {"key": "sqs", "name": "Amazon SQS", "role": "Dead-letter queue for failed events", "status": "aws-ready"},
     {"key": "dynamodb", "name": "Amazon DynamoDB", "role": "Idempotency keys for event handlers", "status": "aws-ready"},
@@ -71,7 +71,7 @@ AWS_SERVICES = [
 # A service shows as live when the setting that connects it is present (set by the AWS stack outputs).
 _LIVE_WHEN = {
     "eventbridge": ("AURELIS_EVENT_BUS",), "lambda": ("AURELIS_EVENT_BUS",), "machine-learning": ("AURELIS_BEDROCK_MODEL",),
-    "rds": ("AURELIS_DB_HOST",), "s3": ("AURELIS_EXPORT_BUCKET",), "cloudwatch": ("AURELIS_AWS_STACK",),
+    "rds": ("AURELIS_DB_HOST",), "s3": ("AURELIS_EXPORT_BUCKET",), "cloudwatch": ("AURELIS_AWS_STACK",), "cognito": ("AURELIS_COGNITO_CLIENT_ID",),
     "sqs": ("AURELIS_AWS_STACK",), "dynamodb": ("AURELIS_AWS_STACK",),
 }
 
@@ -91,5 +91,6 @@ EVENT_FLOW = ["eventbridge", "lambda", "machine-learning", "rds"]
 
 def catalogue() -> dict:
     live_aws = aws_enabled()
-    return {"features": FEATURES, "aws": _aws_services(), "flow": EVENT_FLOW, "aws_enabled": live_aws,
-            "counts": {s: sum(1 for f in FEATURES if f["status"] == s) for s in STATUSES}}
+    feats = [{**f, "status": "live"} if f["key"] == "sso" and os.environ.get("AURELIS_COGNITO_CLIENT_ID") else f for f in FEATURES]
+    return {"features": feats, "aws": _aws_services(), "flow": EVENT_FLOW, "aws_enabled": live_aws,
+            "counts": {s: sum(1 for f in feats if f["status"] == s) for s in STATUSES}}
