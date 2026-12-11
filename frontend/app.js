@@ -2,7 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const usd = v => v == null ? "n/a" : "$" + Math.round(v).toLocaleString();
+const usd = v => v == null ? "n/a" : (v < 0 ? "−$" : "$") + Math.abs(Math.round(v)).toLocaleString();
 const pct = v => v == null ? "n/a" : (v * 100).toFixed(0) + "%";
 const num = (v, d = 1) => v == null ? "n/a" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d });
 const state = { persona: localStorage.getItem("persona") || "1", me: null, meta: null, route: "overview", params: {}, personas: [] };
@@ -25,7 +25,7 @@ function barChart(rows, keys, colors, opts = {}) {
   const W = 560, H = 190, pad = 28, max = Math.max(1, ...rows.map(r => keys.reduce((a, k) => a + (r[k] || 0), 0)));
   const bw = (W - pad * 2) / Math.max(rows.length, 1);
   let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(opts.label || "chart")}">`;
-  [0, .5, 1].forEach(f => { const y = H - pad - (H - pad * 2) * f; s += `<line x1="${pad}" x2="${W - 6}" y1="${y}" y2="${y}" stroke="rgba(130,160,255,.15)"/><text x="2" y="${y + 3}">${usd(max * f)}</text>`; });
+  [0, .5, 1].forEach(f => { const y = H - pad - (H - pad * 2) * f; s += `<line x1="${pad}" x2="${W - 6}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.22)"/><text x="2" y="${y + 3}">${usd(max * f)}</text>`; });
   rows.forEach((r, i) => { let y = H - pad; keys.forEach((k, j) => { const h = (r[k] || 0) / max * (H - pad * 2); y -= h; s += `<rect x="${pad + i * bw + bw * .18}" y="${y}" width="${bw * .64}" height="${Math.max(h, 0)}" rx="3" fill="${colors[j]}"><title>${esc(r.label)} ${k}: ${usd(r[k])}</title></rect>`; }); s += `<text x="${pad + i * bw + bw * .2}" y="${H - 10}">${esc(r.label)}</text>`; });
   s += "</svg>"; if (keys.length > 1) s += `<div class="row small mute">${keys.map((k, j) => `<span><i class="dot" style="background:${colors[j]}"></i>${k}</span>`).join("")}</div>`; return s;
 }
@@ -36,25 +36,27 @@ function lineChart(points, key, label) {
   if (!points.length) return `<div class="empty">No data</div>`; const W = 560, H = 170, pad = 28, max = Math.max(1, ...points.map(p => p[key] || 0));
   const xy = (p, i) => [pad + i * (W - pad * 2) / Math.max(points.length - 1, 1), H - pad - (p[key] || 0) / max * (H - pad * 2)];
   const d = points.map((p, i) => xy(p, i).join(",")).join(" ");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}"><polyline points="${d}" fill="none" stroke="#4f8bff" stroke-width="2.5"/>${points.map((p, i) => { const [x, y] = xy(p, i); return `<circle cx="${x}" cy="${y}" r="3.5" fill="#38d6e8"><title>${esc(p.week_start || p.month)}: ${num(p[key])}</title></circle>`; }).join("")}<text x="2" y="12">${num(max)}</text></svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}"><polyline points="${d}" fill="none" stroke="#ffffff" stroke-width="2.5"/>${points.map((p, i) => { const [x, y] = xy(p, i); return `<circle cx="${x}" cy="${y}" r="3.5" fill="#ffd66b"><title>${esc(p.week_start || p.month)}: ${num(p[key])}</title></circle>`; }).join("")}<text x="2" y="12">${num(max)}</text></svg>`;
 }
 const healthDot = h => `<span class="dot ${h}"></span>${h}`;
 
 /* ---------- navigation ---------- */
 const NAV = [
-  ["overview", "Founder Command Center", "◈", "view.overview"], ["approvals", "Approval Centre", "✔", null],
-  ["bi", "Business Intelligence", "▤", "view.bi"], ["projects", "Projects & Tasks", "☷", "view.projects"],
-  ["workforce", "Workforce", "☺", "view.workforce"], ["ai", "AI Engineering", "⚙", "view.ai"], ["research", "Research Lab", "✦", "view.research"],
-  ["ops", "Operations & Vendors", "⛟", "view.ops"], ["crm", "Customers & CRM", "☎", "view.crm"], ["finance", "Finance", "$", "view.finance"],
-  ["growth", "Growth & Marketing", "↗", "view.growth"], ["automation", "Automation Studio", "↯", "view.automation"],
+  ["§Command"], ["overview", "Founder Command Center", "◈", "view.overview"], ["twin", "Digital Twin", "◎", "view.twin"], ["approvals", "Approval Centre", "✔", null],
+  ["bi", "Business Intelligence", "▤", "view.bi"], ["§Delivery"], ["projects", "Projects & Tasks", "☷", "view.projects"],
+  ["workforce", "Workforce", "☺", "view.workforce"], ["ops", "Operations & Vendors", "⛟", "view.ops"], ["§AI"], ["ai", "AI Engineering", "⚙", "view.ai"], ["research", "Research Lab", "✦", "view.research"],
+  ["§Business"], ["crm", "Customers & CRM", "☎", "view.crm"], ["finance", "Finance", "$", "view.finance"],
+  ["growth", "Growth & Marketing", "↗", "view.growth"], ["§Intelligence & governance"], ["automation", "Automation Studio", "↯", "view.automation"],
   ["strategy", "Knowledge & Strategy", "✎", "view.knowledge"], ["admin", "Administration & Governance", "⚖", "view.admin"]];
 const can = p => !p || state.me.permissions.includes("*") || state.me.permissions.includes(p);
 
 function renderNav() {
-  $("#nav").innerHTML = NAV.filter(n => can(n[3])).map(n => `<a role="link" tabindex="0" data-route="${n[0]}" class="${state.route === n[0] ? "active" : ""}"><span class="ic">${n[2]}</span>${esc(n[1])}${n[0] === "approvals" && state.me.pending_approvals ? `<span class="pill badge">${state.me.pending_approvals}</span>` : ""}</a>`).join("");
+  const vis = NAV.filter(n => n[0].startsWith("§") || can(n[3]));
+  const items = vis.filter((n, i) => !n[0].startsWith("§") || (vis[i + 1] && !vis[i + 1][0].startsWith("§")));
+  $("#nav").innerHTML = items.map(n => n[0].startsWith("§") ? `<div class="sect">${esc(n[0].slice(1))}</div>` : `<a role="link" tabindex="0" data-route="${n[0]}" class="${state.route === n[0] ? "active" : ""}"><span class="ic">${n[2]}</span>${esc(n[1])}${n[0] === "approvals" && state.me.pending_approvals ? `<span class="pill badge">${state.me.pending_approvals}</span>` : ""}</a>`).join("");
 }
 async function refreshBadge() { try { state.me = await get("/me"); $("#approvals-count").textContent = state.me.pending_approvals; renderNav(); } catch (e) { /* ignore */ } }
-function go(route, params = {}) { state.route = route; state.params = params; location.hash = route; renderNav(); $("#sidebar").classList.remove("open"); render(); window.scrollTo(0, 0); }
+function go(route, params = {}) { clearInterval(state.timer); state.route = route; state.params = params; location.hash = route; renderNav(); $("#sidebar").classList.remove("open"); render(); window.scrollTo(0, 0); }
 async function render() {
   const main = $("#main"); main.innerHTML = loading();
   const page = PAGES[state.route] || PAGES.overview;
@@ -71,7 +73,7 @@ PAGES.overview = async () => {
   const d = await get("/dashboard"); const k = d.kpis, rr = d.run_rate, hi = d.health_index;
   const kpi = (l, v, src, note) => `<div class="card kpi" title="Source: ${esc(src)}"><div class="l">${l}</div><div class="v">${v}</div><div class="n">${esc(note || src)}</div></div>`;
   const runway = k.runway_months.value ? num(k.runway_months.value) + " mo" : "Not burning";
-  return header("Founder Command Center", `One connected picture of NUVIO AI ${synth} — every figure is computed from stored records; hover a card for its source.`) + `
+  return header("Founder Command Center", `One connected picture of NUVIO AI ${synth} — every figure is computed from stored records; hover a card for its source.`) + (can("view.twin") ? `<div class="row mb" style="margin-top:-8px"><button class="btn" data-go="twin">◎ Open the digital twin</button><button class="btn ghost" data-go="approvals">Review approvals</button></div>` : "") + `
   <div class="grid g4">
     ${kpi("Open pipeline", usd(k.pipeline_open_usd.value), k.pipeline_open_usd.source, "Weighted: " + usd(k.pipeline_weighted_usd.value))}
     ${kpi("Active projects", k.active_projects.value, k.active_projects.source, d.projects.filter(p => p.health !== "green").length + " need attention")}
@@ -108,8 +110,8 @@ PAGES.approvals = async () => {
 /* ---------- BI ---------- */
 PAGES.bi = async () => {
   const d = await get("/bi");
-  return header("Business Intelligence", esc(d.source)) + `<div class="grid g2"><div class="card"><h2>Revenue (invoiced vs paid)</h2>${barChart(d.revenue_series.map(r => ({ label: r.month.slice(5), invoiced: r.invoiced, paid: r.paid })), ["invoiced", "paid"], ["#4f8bff", "#37d399"], { label: "revenue" })}</div>
-  <div class="card"><h2>Compute spend (GPU vs API)</h2>${barChart(d.compute_series.map(r => ({ label: r.month.slice(5), gpu: r.gpu, api: r.api })), ["gpu", "api"], ["#8b6cff", "#38d6e8"], { label: "compute" })}</div>
+  return header("Business Intelligence", esc(d.source)) + `<div class="grid g2"><div class="card"><h2>Revenue (invoiced vs paid)</h2>${barChart(d.revenue_series.map(r => ({ label: r.month.slice(5), invoiced: r.invoiced, paid: r.paid })), ["invoiced", "paid"], ["#ffffff", "#7ef0bf"], { label: "revenue" })}</div>
+  <div class="card"><h2>Compute spend (GPU vs API)</h2>${barChart(d.compute_series.map(r => ({ label: r.month.slice(5), gpu: r.gpu, api: r.api })), ["gpu", "api"], ["#ffffff", "#ffd66b"], { label: "compute" })}</div>
   <div class="card"><h2>Pipeline by stage</h2>${hbars(d.pipeline.map(p => ({ label: p.stage + " (" + p.count + ")", value: p.value_usd, max: Math.max(...d.pipeline.map(x => x.value_usd)), text: usd(p.value_usd) })))}</div>
   <div class="card"><h2>Customer concentration</h2>${hbars((d.concentration.shares || []).map(s => ({ label: s.customer, value: s.share_pct, max: 100, text: s.share_pct + "%", cls: s.share_pct > 30 ? "warn" : "" })))}</div>
   <div class="card"><h2>Team utilisation (next 4 weeks)</h2>${hbars(d.utilization.filter(u => u.utilization != null).sort((a, b) => b.utilization - a.utilization).slice(0, 12).map(u => ({ label: u.name, value: u.utilization, max: 1.3, text: pct(u.utilization), cls: u.utilization > 1 ? "bad" : u.utilization > .9 ? "warn" : "ok" })))}</div>
@@ -179,16 +181,17 @@ PAGES.ai = async () => {
     const uf = $("#use-form"); if (uf) uf.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/compute/usage", { resource: $("#us-res").value, quantity: +$("#us-q").value, project_id: +$("#us-p").value || null }), "Usage recorded"); if (r) { if (r.alert) toast(r.alert, "err"); render(); } };
   };
   let body = "";
+  if (tab === "rel") body = await reliabilityHtml();
   if (tab === "models") body = o.models.map(m => `<div class="card mb"><div class="row spread"><h2>${esc(m.name)} <span class="pill">${m.status}</span></h2></div><p class="small mute">${esc(m.intended_use)}</p><div class="tbl-wrap"><table><tr><th>Version</th><th>Status</th><th>Dataset</th><th>Evaluation (quality · latency · $/1k)</th><th></th></tr>${m.versions.map(v => `<tr><td>${v.version}</td><td>${v.status}</td><td>${esc(v.dataset || "—")} ${v.dataset_approved === false ? '<span class="pill bad">unapproved</span>' : ""}</td><td>${v.evals.map(e => `${esc(e.benchmark)}: ${e.quality} · ${e.latency_ms}ms · $${e.cost_per_1k_usd}`).join("<br>") || "<i>no runs</i>"}</td><td>${can("ai.write") && v.status !== "released" ? `<button class="btn ghost small" data-release="${v.id}">Request release</button>` : ""}</td></tr>`).join("")}</table></div></div>`).join("") + `<p class="small mute">${esc(o.note)}</p>`;
   if (tab === "deploy") body = `<div class="grid g2"><div class="card"><h2>Customer deployments</h2><table><tr><th>Customer</th><th>Env</th><th>Status</th><th>Uptime 30d / SLA</th></tr>${o.deployments.map(d => `<tr><td>${esc(d.customer)}</td><td>${d.environment}</td><td>${d.status}</td><td class="${d.uptime_30d != null && d.uptime_30d < d.sla_uptime_target ? "red" : ""}">${d.uptime_30d ?? "n/a"}% / ${d.sla_uptime_target}%</td></tr>`).join("")}</table></div>
     <div class="card"><h2>Support cases</h2><table><tr><th>Customer</th><th>Case</th><th>Sev</th><th>Status</th></tr>${o.cases.map(x => `<tr><td>${esc(x.customer)}</td><td>${esc(x.title)}</td><td>${x.severity}</td><td>${x.status}</td></tr>`).join("")}</table></div></div>`;
   if (tab === "datasets") body = `<div class="card"><h2>Dataset lineage</h2><table><tr><th>Dataset</th><th>Version</th><th>Source</th><th>Lineage</th><th>Approved</th></tr>${o.datasets.map(d => `<tr><td>${esc(d.name)}</td><td>${d.version}</td><td>${esc(d.source)}</td><td>${esc(d.lineage)}</td><td>${d.approved ? "✔" : '<span class="pill bad">no</span>'}</td></tr>`).join("")}</table></div>`;
   if (tab === "compute") body = !c ? `<div class="empty">No access</div>` : `<div class="grid g2"><div class="card"><h2>Compute Budget Guard</h2>${hbars(c.projects.map(p => ({ label: p.project, value: p.pct_of_budget || 0, max: 120, text: `${usd(p.spent_usd)} / ${usd(p.budget_usd)} (${p.pct_of_budget ?? "n/a"}%)`, cls: p.status === "over_budget" ? "bad" : p.status === "warning" ? "warn" : "ok" })))}<p class="small mute">Alerts only — AURELIS never spends automatically. ${esc(c.source)}</p></div>
-    <div class="card"><h2>Monthly compute cost</h2>${barChart(c.series.map(r => ({ label: r.month.slice(5), gpu: r.gpu, api: r.api })), ["gpu", "api"], ["#8b6cff", "#38d6e8"])}
+    <div class="card"><h2>Monthly compute cost</h2>${barChart(c.series.map(r => ({ label: r.month.slice(5), gpu: r.gpu, api: r.api })), ["gpu", "api"], ["#ffffff", "#ffd66b"])}
     <h3 class="mt">Rates (configured)</h3><div class="small">${c.rates.map(r => `${esc(r.resource)}: $${r.rate_usd}/${esc(r.unit)}`).join(" · ")}</div>
     ${can("compute.write") ? `<form id="buy-form" class="row mt"><select id="by-res">${c.rates.map(r => `<option>${r.resource}</option>`).join("")}</select><input id="by-q" type="number" min="1" placeholder="qty" required style="width:80px"><input id="by-p" type="number" placeholder="project id" style="width:100px"><input id="by-n" placeholder="note"><button class="btn small">Request purchase</button></form>
     <form id="use-form" class="row mt"><select id="us-res">${c.rates.map(r => `<option>${r.resource}</option>`).join("")}</select><input id="us-q" type="number" min="0.1" step="0.1" required placeholder="qty" style="width:80px"><input id="us-p" type="number" placeholder="project id" style="width:100px"><button class="btn ghost small">Record usage</button></form>` : ""}</div></div>`;
-  return header("AI Engineering", `Model portfolio, evaluation, deployments and compute economics ${synth}`) + tabsHtml([["models", "Models & evals"], ["deploy", "Deployments & SLA"], ["datasets", "Datasets"], ["compute", "Compute economics"]], tab) + body;
+  return header("AI Engineering", `Model portfolio, evaluation, deployments and compute economics ${synth}`) + tabsHtml([["models", "Models & evals"], ["deploy", "Deployments & SLA"], ["datasets", "Datasets"], ["compute", "Compute economics"], ["rel", "Incidents & prompts"]], tab) + body;
 };
 
 /* ---------- Research ---------- */
@@ -255,10 +258,12 @@ async function commitmentModal(oid, assumptions = null, persist = true) {
 
 /* ---------- Finance ---------- */
 PAGES.finance = async () => {
+  const ftab = state.params.tab || "overview";
+  if (ftab === "investor") { PAGES.finance.after = () => wireTabs("tab"); return header("Finance", "Investor Readiness Center — a structured snapshot built only from internal records") + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"]], ftab) + await investorHtml(); }
   const f = await get("/finance"), rr = f.run_rate;
-  PAGES.finance.after = () => { const x = $("#exp-form"); if (x) x.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/finance/expenses", { category: $("#ex-c").value, amount_usd: +$("#ex-a").value, description: $("#ex-d").value, project_id: +$("#ex-p").value || null }), "Expense recorded"); if (r) render(); }; };
-  return header("Finance", `Budgets, invoices, project economics and runway ${synth}`) + `<div class="grid g4 mb"><div class="card kpi"><div class="l">Monthly revenue</div><div class="v">${usd(rr.monthly_revenue_usd)}</div></div><div class="card kpi"><div class="l">Monthly costs</div><div class="v">${usd(rr.monthly_costs_usd)}</div></div><div class="card kpi"><div class="l">Net / month</div><div class="v ${rr.monthly_net_usd < 0 ? "red" : "green"}">${usd(rr.monthly_net_usd)}</div></div><div class="card kpi"><div class="l">Runway</div><div class="v">${rr.runway_months ? num(rr.runway_months) + " mo" : "Not burning"}</div><div class="n">cash ${usd(rr.cash_usd)}</div></div></div>
-  <div class="grid g2 mb"><div class="card"><h2>Revenue</h2>${barChart(f.revenue_series.map(r => ({ label: r.month.slice(5), invoiced: r.invoiced, paid: r.paid })), ["invoiced", "paid"], ["#4f8bff", "#37d399"])}</div>
+  PAGES.finance.after = () => { wireTabs("tab"); const x = $("#exp-form"); if (x) x.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/finance/expenses", { category: $("#ex-c").value, amount_usd: +$("#ex-a").value, description: $("#ex-d").value, project_id: +$("#ex-p").value || null }), "Expense recorded"); if (r) render(); }; };
+  return header("Finance", `Budgets, invoices, project economics and runway ${synth}`) + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"]], ftab) + `<div class="grid g4 mb"><div class="card kpi"><div class="l">Monthly revenue</div><div class="v">${usd(rr.monthly_revenue_usd)}</div></div><div class="card kpi"><div class="l">Monthly costs</div><div class="v">${usd(rr.monthly_costs_usd)}</div></div><div class="card kpi"><div class="l">Net / month</div><div class="v ${rr.monthly_net_usd < 0 ? "red" : "green"}">${usd(rr.monthly_net_usd)}</div></div><div class="card kpi"><div class="l">Runway</div><div class="v">${rr.runway_months ? num(rr.runway_months) + " mo" : "Not burning"}</div><div class="n">cash ${usd(rr.cash_usd)}</div></div></div>
+  <div class="grid g2 mb"><div class="card"><h2>Revenue</h2>${barChart(f.revenue_series.map(r => ({ label: r.month.slice(5), invoiced: r.invoiced, paid: r.paid })), ["invoiced", "paid"], ["#ffffff", "#7ef0bf"])}</div>
   <div class="card"><h2>Project economics</h2><div class="tbl-wrap"><table><tr><th>Project</th><th>Cost to date</th><th>Projected</th><th>Margin</th><th>Invoiced</th></tr>${f.projects.map(p => `<tr><td>${esc(p.project)}</td><td>${usd(p.cost_to_date_usd)}</td><td class="${p.over_budget ? "red" : ""}">${usd(p.projected_cost_usd)}</td><td>${p.projected_margin_pct ?? "n/a"}%</td><td>${usd(p.invoiced_usd)}</td></tr>`).join("")}</table></div></div></div>
   <div class="grid g2"><div class="card"><h2>Invoices</h2><div class="tbl-wrap" style="max-height:340px"><table><tr><th>Customer</th><th>Amount</th><th>Status</th><th>Issued</th></tr>${f.invoices.slice(0, 40).map(i => `<tr><td>${esc(i.customer)}</td><td>${usd(i.amount_usd)}</td><td><span class="pill ${i.status === "paid" ? "ok" : i.status === "overdue" ? "bad" : ""}">${i.status}</span></td><td>${i.issue_date}</td></tr>`).join("")}</table></div></div>
   <div class="card"><h2>Expenses</h2>${can("finance.write") ? `<form id="exp-form" class="row mb"><input id="ex-c" required placeholder="Category" style="width:130px"><input id="ex-a" type="number" min="1" required placeholder="USD" style="width:90px"><input id="ex-p" type="number" placeholder="project id" style="width:90px"><input id="ex-d" placeholder="Description"><button class="btn small">Record</button></form>` : ""}<div class="tbl-wrap" style="max-height:300px"><table><tr><th>Date</th><th>Category</th><th>Amount</th></tr>${f.expenses.map(e => `<tr><td>${e.day}</td><td>${esc(e.category)}</td><td>${usd(e.amount_usd)}</td></tr>`).join("")}</table></div><p class="small mute">${esc(f.currency)}</p></div></div>`;
@@ -293,7 +298,8 @@ PAGES.automation = async () => {
 /* ---------- Knowledge & Strategy ---------- */
 PAGES.strategy = async () => {
   const tab = state.params.tab || "sim"; let body = "";
-  if (tab === "kb") {
+  if (tab === "board") body = await boardHtml();
+  else if (tab === "kb") {
     const q = state.params.q || ""; const items = await get("/knowledge?q=" + encodeURIComponent(q));
     PAGES.strategy.after = () => { wireTabs("tab"); $("#kb-q").onchange = e => { state.params.q = e.target.value; render(); }; const f = $("#kb-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/knowledge", { kind: $("#kb-k").value, title: $("#kb-t").value, body: $("#kb-b").value, tags: $("#kb-g").value }), "Saved to organisational memory"); if (r) render(); }; };
     body = `<div class="card mb"><div class="row"><input id="kb-q" type="search" value="${esc(q)}" placeholder="Search SOPs, decisions, lessons…" style="flex:1"></div></div>${can("knowledge.write") ? `<form id="kb-form" class="card mb row"><select id="kb-k"><option>sop</option><option>decision</option><option>lesson</option><option>customer_pref</option></select><input id="kb-t" required placeholder="Title" minlength="3"><input id="kb-b" required placeholder="Body" style="flex:1"><input id="kb-g" placeholder="tags"><button class="btn small">Add</button></form>` : ""}
@@ -309,12 +315,13 @@ PAGES.strategy = async () => {
       <span class="sc-p" data-s="lose_customer"><select id="p-c">${custs.filter(c => c.status === "active").map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></span>
       <span class="sc-p" data-s="delay_project"><select id="p-p">${projs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select> <input id="p-w" type="number" value="6" min="1" style="width:70px"> weeks</span><button class="btn">Run simulation</button></form></div><div id="sim-out"></div>`;
   }
-  return header("Knowledge & Strategy", `Organisational memory and scenario planning ${synth}`) + tabsHtml([["sim", "Resilience simulator"], ["kb", "Organisational memory"]], tab) + body;
+  return header("Knowledge & Strategy", `Organisational memory and scenario planning ${synth}`) + tabsHtml([["sim", "Resilience simulator"], ["board", "Planning board"], ["kb", "Organisational memory"]], tab) + body;
 };
 function simResult(r) {
   const row = (l, k, f = usd) => `<tr><td>${l}</td><td>${f(r.before[k])}</td><td>${f(r.after[k])}</td><td class="${(r.delta[k] ?? 0) < 0 ? "red" : (r.delta[k] ?? 0) > 0 ? "green" : ""}">${r.delta[k] == null ? "—" : (r.delta[k] > 0 ? "+" : "") + (f === usd ? usd(r.delta[k]) : num(r.delta[k]))}</td></tr>`;
   return `<div class="grid g2"><div class="card"><h2>Impact</h2><table><tr><th></th><th>Before</th><th>After</th><th>Δ</th></tr>${row("Monthly revenue", "monthly_revenue_usd")}${row("Monthly costs", "monthly_costs_usd")}${row("Monthly net", "monthly_net_usd")}${row("Cash", "cash_usd")}${row("Runway (months)", "runway_months", v => v == null ? "not burning" : num(v))}</table>
-  <p class="small mt">Capacity in window: utilisation ${pct(r.capacity_before.utilization)} → <b>${pct(r.capacity_after.utilization)}</b></p></div>
+  <p class="small mt">Capacity in window: utilisation ${pct(r.capacity_before.utilization)} → <b>${pct(r.capacity_after.utilization)}</b></p>
+  ${r.delivery_risk ? `<h3 class="mt">Delivery risk</h3><table class="small"><tr><td>Committed hours lost</td><td><b>${num(r.delivery_risk.hours_lost)}h</b></td></tr><tr><td>Coverable in-house</td><td><b>${num(r.delivery_risk.hours_coverable_in_house)}h</b></td></tr><tr><td>Uncovered</td><td class="${r.delivery_risk.uncovered_hours > 0 ? "red" : "green"}"><b>${num(r.delivery_risk.uncovered_hours)}h</b></td></tr><tr><td>Billing at risk (if uncovered work slips)</td><td><b>${usd(r.delivery_risk.revenue_at_risk_usd)}</b></td></tr></table><p class="small mute">${esc(r.delivery_risk.basis)}</p>` : ""}</div>
   <div class="card"><h2>Assumptions</h2>${r.assumptions.map(a => `<div class="small">• ${esc(a)}</div>`).join("")}<h3 class="mt">Affected</h3>${r.affected.map(a => `<div class="small">${esc(a.type)}: ${esc(a.name || a.project + " (" + a.skill + ", " + a.hours_per_week + "h/wk)")}</div>`).join("") || '<span class="small mute">None directly</span>'}<h3 class="mt">Alternatives</h3>${r.alternatives.map(a => `<div class="small">→ ${esc(a)}</div>`).join("")}<p class="small mute mt">${esc(r.note)}</p></div></div>`;
 }
 
@@ -337,8 +344,118 @@ PAGES.admin = async () => {
   return header("Administration & Governance", "Access control, audit, policies and the event bus") + tabsHtml([["audit", "Audit trail"], ["perm", "Roles & gates"], ["set", "Policies"], ["events", "Event bus"]], tab) + body;
 };
 
+/* ---------- Digital Twin: Business Execution Graph ---------- */
+const TWIN_COLS = [["skill", "Skills"], ["employee", "People"], ["project", "Projects"], ["customer", "Customers"], ["opportunity", "Pipeline"], ["deployment", "Deployments"], ["model", "Models"]];
+const TWIN_COLOR = { ok: "#2f6bff", warn: "#e7a21b", bad: "#e2475e" };
+PAGES.twin = async () => {
+  const g = await get("/twin"); state.twin = g; const sel = state.params.node || null;
+  const hidden = new Set(state.params.hide || []); const critical = !!state.params.critical;
+  // layout: layered columns, ordered by barycentre of neighbours to reduce crossings
+  const byType = {}; g.nodes.forEach(n => (byType[n.type] = byType[n.type] || []).push(n));
+  const adj = {}; g.edges.forEach(e => { (adj[e.source] = adj[e.source] || []).push(e.target); (adj[e.target] = adj[e.target] || []).push(e.source); });
+  const rank = {}; const order = t => { const L = byType[t] || []; L.forEach(n => { const r = (adj[n.id] || []).filter(x => rank[x] != null).map(x => rank[x]); n._b = r.length ? r.reduce((a, b) => a + b, 0) / r.length : 1e9; }); L.sort((a, b) => a._b - b._b || a.label.localeCompare(b.label)); L.forEach((n, i) => rank[n.id] = i); };
+  const sev = { bad: 0, warn: 1, ok: 2 }; (byType.project || []).sort((a, b) => sev[a.status] - sev[b.status] || a.label.localeCompare(b.label)).forEach((n, i) => rank[n.id] = i);
+  ["customer", "employee", "skill", "opportunity", "deployment", "model"].forEach(order);
+  // pipeline and deployments share a column
+  const cols = [["skill"], ["employee"], ["project"], ["customer"], ["opportunity", "deployment"], ["model"]];
+  const colTitle = ["Skills", "People", "Projects", "Customers", "Pipeline · Deployments", "Models"];
+  const NW = 160, NH = 24, GAP = 32, CW = 186, TOP = 44;
+  const pos = {}; let H = 0;
+  cols.forEach((types, ci) => { let y = TOP; types.forEach((t, ti) => { if (ti) y += 18; (byType[t] || []).forEach(n => { pos[n.id] = { x: 16 + ci * CW, y }; y += GAP; }); }); H = Math.max(H, y); });
+  const W = 16 + cols.length * CW;
+  const visible = n => !hidden.has(n.type) && (!critical || n.status !== "ok" || n.id === sel);
+  let edges = "", nodes = "";
+  g.edges.forEach(e => { const a = pos[e.source], b = pos[e.target]; if (!a || !b) return; const na = g.nodes.find(n => n.id === e.source), nb = g.nodes.find(n => n.id === e.target); if (!visible(na) || !visible(nb)) return;
+    const [l, r] = a.x <= b.x ? [a, b] : [b, a]; const x1 = l.x + NW, y1 = l.y + NH / 2, x2 = r.x, y2 = r.y + NH / 2, mx = (x1 + x2) / 2;
+    const w = e.kind === "assignment" ? Math.min(1 + (e.weight || 0) / 8, 5) : 1.2; const col = e.kind === "assignment" ? "#9db6f2" : e.kind === "skill" ? "#c6d3f0" : "#b5c6ea";
+    edges += `<path class="te" data-a="${e.source}" data-b="${e.target}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="${col}" stroke-width="${w}" stroke-opacity=".85"><title>${esc(e.kind)}: ${esc(e.label)}</title></path>`; });
+  g.nodes.forEach(n => { const p = pos[n.id]; if (!p || !visible(n)) return; const m = n.metrics;
+    const tip = `${n.label} (${n.type}) — ${n.status}\n` + Object.entries(m).filter(([k, v]) => v != null && typeof v !== "object").map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("\n");
+    const lbl = n.label.length > 23 ? n.label.slice(0, 22) + "…" : n.label;
+    nodes += `<g class="tn" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.label)}"><title>${esc(tip)}</title><rect class="body" x="${p.x}" y="${p.y}" width="${NW}" height="${NH}" rx="7" fill="${TWIN_COLOR[n.status]}" stroke="${n.id === sel ? "#0f1d3d" : "none"}" stroke-width="2.5"/><text x="${p.x + 9}" y="${p.y + 16}" style="fill:#fff;font-weight:600">${esc(lbl)}</text></g>`; });
+  const heads = colTitle.map((t, i) => `<text class="colhead" x="${16 + i * CW}" y="24">${t}</text>`).join("");
+  const svg = `<svg viewBox="0 0 ${W} ${H + 10}" width="${W}" height="${H + 10}" role="img" aria-label="Business execution graph">${heads}<g>${edges}</g><g>${nodes}</g></svg>`;
+  const typeCount = t => g.counts[t] || 0;
+  PAGES.twin.after = () => {
+    $$(".tn").forEach(el => { el.onclick = () => selectTwinNode(el.dataset.id); el.onkeydown = e => { if (e.key === "Enter") selectTwinNode(el.dataset.id); }; });
+    $$("[data-hide]").forEach(b => b.onclick = () => { const h = new Set(state.params.hide || []); h.has(b.dataset.hide) ? h.delete(b.dataset.hide) : h.add(b.dataset.hide); state.params.hide = [...h]; render(); });
+    $("#tw-crit").onclick = () => { state.params.critical = !state.params.critical; render(); };
+    $("#tw-refresh").onclick = () => render(); $("#tw-clear").onclick = () => { state.params.node = null; render(); };
+    $("#tw-find").oninput = e => { const q = e.target.value.toLowerCase(); $$(".tn").forEach(n => n.classList.toggle("dim", q.length > 1 && !n.getAttribute("aria-label").toLowerCase().includes(q))); };
+    clearInterval(state.timer); state.timer = setInterval(() => { if (state.route === "twin" && !document.hidden && !$("#modal-root").innerHTML) refreshTwinStatus(); }, 30000);
+    if (sel) selectTwinNode(sel, true);
+  };
+  return header("Digital Twin", `A live model of NUVIO AI ${synth} — every customer, project, person, skill, deployment and model, connected exactly as the records say. Click any node to see what depends on it, then run a what-if without touching live data.`) + `
+  <div class="stat-strip">${TWIN_COLS.map(([t, l]) => `<div class="card"><div class="l">${l}</div><div class="v">${typeCount(t)}</div></div>`).join("")}</div>
+  <div class="row mb"><input id="tw-find" type="search" placeholder="Find in twin…" style="width:220px">${TWIN_COLS.map(([t, l]) => `<button class="btn small ${hidden.has(t) ? "ghost" : ""}" data-hide="${t}" aria-pressed="${!hidden.has(t)}">${l}</button>`).join("")}
+    <button class="btn small ${critical ? "" : "ghost"}" id="tw-crit">${critical ? "Showing at-risk only" : "Show at-risk only"}</button><button class="btn ghost small" id="tw-clear">Clear selection</button><button class="btn ghost small" id="tw-refresh">↻ Refresh</button></div>
+  <div class="legend"><span><i style="background:${TWIN_COLOR.ok}"></i>healthy</span><span><i style="background:${TWIN_COLOR.warn}"></i>watch</span><span><i style="background:${TWIN_COLOR.bad}"></i>critical</span><span>edge thickness = committed hours/week</span><span id="tw-asof">as of ${g.as_of} · ${g.nodes.length} nodes · ${g.edges.length} links · auto-refresh 30s</span></div>
+  <div class="twin-wrap"><div class="twin-canvas">${svg}</div>
+  <aside id="tw-panel" class="card twin-drawer" hidden aria-live="polite"></aside></div>
+  <p class="small mute mt">Twin health: ${g.status.ok || 0} healthy · ${g.status.warn || 0} watch · ${g.status.bad || 0} critical. Click a node to open the impact explorer. Source: ${esc(g.source)}</p><div id="tw-sim" class="mt"></div>`;
+};
+async function refreshTwinStatus() { try { const g = await get("/twin"); g.nodes.forEach(n => { const r = $(`.tn[data-id="${n.id}"] rect`); if (r) r.setAttribute("fill", TWIN_COLOR[n.status]); }); $("#tw-asof").textContent = `as of ${g.as_of} · refreshed ${new Date().toLocaleTimeString()} · ${g.nodes.length} nodes`; } catch (e) { /* keep last view */ } }
+async function selectTwinNode(id, quiet) {
+  state.params.node = id; const panel = $("#tw-panel"); panel.hidden = false; panel.innerHTML = loading();
+  let r; try { r = await get("/twin/impact?node=" + encodeURIComponent(id)); } catch (e) { panel.innerHTML = err(e); return; }
+  const keep = new Set([id, ...r.affected.map(a => a.id)]);
+  $$(".tn").forEach(n => { n.classList.toggle("dim", !keep.has(n.dataset.id)); const rc = $("rect", n); rc.setAttribute("stroke", n.dataset.id === id ? "#0f1d3d" : "none"); });
+  $$(".te").forEach(e => e.classList.toggle("dim", !(keep.has(e.dataset.a) && keep.has(e.dataset.b))));
+  const groups = {}; r.affected.forEach(a => (groups[a.type] = groups[a.type] || []).push(a));
+  const fmt = (k, v) => /usd/.test(k) ? usd(v) : /utilization|share$/.test(k) && v <= 1.5 ? pct(v) : typeof v === "object" ? esc(JSON.stringify(v)) : esc(v);
+  panel.innerHTML = `<div class="row spread"><span class="small mute" style="text-transform:uppercase;letter-spacing:.07em">Impact explorer</span><button class="btn ghost small" id="tw-x" aria-label="Close impact explorer">✕</button></div><div class="row spread mt"><h2 style="margin:0">${esc(r.node.label)}</h2><span class="pill ${r.node.status === "ok" ? "ok" : r.node.status}">${esc(r.node.type)}</span></div>
+   <p class="small">${esc(r.summary)}</p>
+   <table class="small">${Object.entries(r.metrics).map(([k, v]) => `<tr><td class="mute">${esc(k.replace(/_/g, " "))}</td><td><b>${v == null ? "n/a" : fmt(k, v)}</b></td></tr>`).join("")}</table>
+   ${r.notes.length ? `<h3 class="mt">Signals</h3>${r.notes.map(n => `<div class="small">• ${esc(n)}</div>`).join("")}` : ""}
+   <h3 class="mt">Depends on this (${r.affected.length})</h3><div style="max-height:260px;overflow:auto">${Object.entries(groups).map(([t, L]) => `<div class="small mute" style="margin-top:6px;text-transform:uppercase;letter-spacing:.06em">${esc(t)}</div>${L.map(a => `<div class="small row" style="gap:6px;cursor:pointer" data-jump="${a.id}"><span class="dot ${a.status === "ok" ? "green" : a.status === "warn" ? "amber" : "red"}"></span><b>${esc(a.label)}</b> <span class="mute">${esc(a.reason)}</span></div>`).join("")}`).join("") || '<span class="small mute">Nothing downstream.</span>'}</div>
+   ${r.simulate && can("simulate") ? `<button class="btn mt" id="tw-whatif">Run what-if in the twin</button>` : ""}
+   <p class="small mute mt">${esc(r.method)} Read-only.</p>`;
+  $("#tw-x").onclick = () => { state.params.node = null; panel.hidden = true; $$(".tn,.te").forEach(x => x.classList.remove("dim")); $$(".tn rect").forEach(x => x.setAttribute("stroke", "none")); };
+  $$("[data-jump]", panel).forEach(el => el.onclick = () => selectTwinNode(el.dataset.jump));
+  const wi = $("#tw-whatif"); if (wi) wi.onclick = async () => { wi.disabled = true; const s = await act(() => post("/simulate", r.simulate)); wi.disabled = false; if (s) { $("#tw-sim").innerHTML = `<h2 style="color:var(--ink)">What-if: ${esc(r.simulate.scenario.replace(/_/g, " "))} — ${esc(r.node.label)}</h2>` + simResult(s); $("#tw-sim").scrollIntoView({ behavior: "smooth" }); } };
+}
+
+/* ---------- Sticky-note planning board ---------- */
+async function boardHtml() {
+  const b = state.params.board || "ideas"; const notes = await get("/notes?board=" + b);
+  PAGES.strategy.after = () => {
+    wireTabs("tab"); $$("[data-board]").forEach(x => x.onclick = () => { state.params.board = x.dataset.board; render(); });
+    const f = $("#note-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/notes", { board: b, text: $("#nt-text").value, color: $("#nt-color").value, x: 20 + Math.random() * 300, y: 20 + Math.random() * 200 })); if (r) render(); };
+    $$(".note").forEach(n => {
+      n.onpointerdown = e => { if (e.target.tagName === "BUTTON") return; const area = $(".board").getBoundingClientRect(); const ox = e.clientX - n.offsetLeft, oy = e.clientY - n.offsetTop; n.setPointerCapture(e.pointerId);
+        n.onpointermove = ev => { n.style.left = Math.max(0, Math.min(area.width - 190, ev.clientX - ox)) + "px"; n.style.top = Math.max(0, Math.min(area.height - 90, ev.clientY - oy)) + "px"; };
+        n.onpointerup = async () => { n.onpointermove = null; if (can("notes.write")) await act(() => patch("/notes/" + n.dataset.id, { x: n.offsetLeft, y: n.offsetTop })); }; };
+      const del = $("button", n); if (del) del.onclick = async () => { const r = await act(() => api("DELETE", "/notes/" + n.dataset.id), "Note removed"); if (r) render(); }; });
+  };
+  return `<div class="card"><div class="row spread mb"><div class="row">${[["ideas", "Ideas"], ["risks", "Risks"], ["retro", "Sprint retro"]].map(([k, l]) => `<button class="btn small ${b === k ? "" : "ghost"}" data-board="${k}">${l}</button>`).join("")}</div>
+    ${can("notes.write") ? `<form id="note-form" class="row"><input id="nt-text" required maxlength="300" placeholder="Add a sticky note…" style="width:260px"><select id="nt-color"><option>yellow</option><option>blue</option><option>green</option><option>pink</option></select><button class="btn small">Add</button></form>` : ""}</div>
+    <div class="board">${notes.map(n => `<div class="note ${n.color}" data-id="${n.id}" style="left:${n.x}px;top:${n.y}px">${esc(n.text)}<small>${esc(n.author)}</small>${n.author === state.me.name || state.me.role === "founder" ? '<button aria-label="Remove note">✕</button>' : ""}</div>`).join("") || '<div class="empty" style="margin:40px">Empty board — add the first note.</div>'}</div><p class="small mute">Drag notes to arrange them; positions are saved for everyone.</p></div>`;
+}
+
+/* ---------- Investor readiness ---------- */
+async function investorHtml() {
+  const r = await get("/investor"); const sections = [...new Set(r.items.map(i => i.section))];
+  const fmtV = (i) => i.value == null ? "not available" : Array.isArray(i.value) ? i.value.join(", ") || "none" : typeof i.value === "object" ? Object.entries(i.value).map(([k, v]) => `${k}: ${v}`).join(" · ") : /%|share|growth|CMGR/i.test(i.label) ? i.value + "%" : /revenue|MRR|Cash|burn/i.test(i.label) ? usd(i.value) : num(i.value);
+  return `<div class="grid g4 mb"><div class="card kpi"><div class="l">Data completeness</div><div class="v">${r.completeness_pct}%</div></div><div class="card kpi"><div class="l">Verified</div><div class="v">${r.verified}</div></div><div class="card kpi"><div class="l">Estimated</div><div class="v">${r.estimated}</div></div><div class="card kpi"><div class="l">Missing</div><div class="v">${r.missing}</div></div></div>
+  <div class="grid g2">${sections.map(s => `<div class="card"><h2>${esc(s)}</h2><table>${r.items.filter(i => i.section === s).map(i => `<tr><td>${esc(i.label)}<div class="small mute">${esc(i.source)}</div></td><td><b>${esc(fmtV(i))}</b></td><td><span class="pill ${i.status === "verified" ? "ok" : i.status === "estimated" ? "warn" : "bad"}">${i.status}</span></td></tr>`).join("")}</table></div>`).join("")}</div><p class="small mute mt">${esc(r.note)}</p>`;
+}
+
+/* ---------- AI reliability & prompt registry ---------- */
+async function reliabilityHtml() {
+  const r = await get("/ai/reliability");
+  setTimeout(() => {
+    $$("[data-inc]").forEach(f => f.onsubmit = async e => { e.preventDefault(); const x = await act(() => post(`/ai/incidents/${f.dataset.inc}/update`, { note: $("input", f).value, status: $("select", f).value || null }), "Incident timeline updated"); if (x) render(); });
+    $$("[data-promote]").forEach(b => b.onclick = async () => { const x = await act(() => post(`/ai/prompts/${b.dataset.promote}/promote`), "Prompt promoted; previous release retired"); if (x) render(); });
+  });
+  return `<div class="grid g2"><div class="card"><h2>AI Incident &amp; Reliability Center</h2>${r.incidents.map(i => `<div class="mb" style="border-bottom:1px solid var(--line);padding-bottom:12px"><div class="row spread"><b>${esc(i.title)}</b><span><span class="pill bad">${i.severity}</span> <span class="pill ${i.status === "resolved" ? "ok" : i.status === "mitigated" ? "warn" : "bad"}">${i.status}</span></span></div>
+    <div class="small mute">Owner ${esc(i.owner || "—")} · impact: ${esc(i.customer_impact)}</div>${i.timeline.map(t => `<div class="small">• <span class="mute">${esc(t.ts.replace("T", " "))}</span> ${esc(t.note)} <span class="mute">— ${esc(t.by)}</span></div>`).join("")}
+    ${i.post_actions.length ? `<div class="small mt"><b>Post-incident actions:</b> ${esc(i.post_actions.join("; "))}</div>` : ""}
+    ${can("ai.write") && i.status !== "resolved" ? `<form class="row mt" data-inc="${i.id}"><input required minlength="2" placeholder="Timeline update" style="flex:1"><select><option value="">keep status</option><option>mitigated</option><option>resolved</option></select><button class="btn small">Add</button></form>` : ""}</div>`).join("") || '<div class="empty">No incidents</div>'}</div>
+  <div class="card"><h2>Prompt Registry</h2><table><tr><th>Prompt</th><th>Ver.</th><th>Owner</th><th>Tests</th><th>Pass</th><th>Status</th><th></th></tr>${r.prompts.map(p => `<tr><td>${esc(p.name)}<div class="small mute">${esc(p.change_note)}</div></td><td>${p.version}</td><td>${esc(p.owner || "—")}</td><td>${p.test_cases}</td><td class="${p.pass_rate == null ? "" : p.pass_rate >= .9 ? "green" : "red"}">${p.pass_rate == null ? "n/a" : pct(p.pass_rate)}</td><td><span class="pill ${p.status === "released" ? "ok" : p.status === "retired" ? "" : "warn"}">${p.status}</span></td><td>${can("ai.write") && ["draft", "evaluated"].includes(p.status) ? `<button class="btn small" data-promote="${p.id}">Promote</button>` : ""}</td></tr>`).join("")}</table><p class="small mute">Release bar: ≥10 test cases and ≥90% pass rate. Promotion retires the previous release.</p></div></div>`;
+}
+
 /* ---------- command palette, AI command bar, boot ---------- */
-const ACTIONS = () => NAV.filter(n => can(n[3])).map(n => ({ label: "Go to " + n[1], run: () => go(n[0]) }));
+const ACTIONS = () => NAV.filter(n => !n[0].startsWith("§") && can(n[3])).map(n => ({ label: "Go to " + n[1], run: () => go(n[0]) }));
 function openPalette() {
   const root = $("#palette-root"); root.innerHTML = `<div class="modal-bg" id="pal-bg"><div class="palette" role="dialog" aria-label="Command palette"><input id="pal-in" placeholder="Search projects, people, customers, models, or jump to a page…" autocomplete="off"><ul id="pal-list"></ul></div></div>`;
   const inp = $("#pal-in"), list = $("#pal-list"); let items = [], sel = 0;

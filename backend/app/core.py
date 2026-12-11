@@ -21,28 +21,28 @@ def today() -> date:
 
 
 # ---------------------------------------------------------------- RBAC
-VIEWS = ["overview", "bi", "projects", "workforce", "ai", "research", "ops", "crm",
+VIEWS = ["overview", "twin", "bi", "projects", "workforce", "ai", "research", "ops", "crm",
          "finance", "growth", "automation", "knowledge", "admin"]
 
 ROLE_PERMS: dict[str, set[str]] = {
     "founder": {"*"},
-    "ops": {"view.overview", "view.bi", "view.projects", "view.workforce", "view.ops", "view.crm",
+    "ops": {"notes.write", "view.twin", "view.overview", "view.bi", "view.projects", "view.workforce", "view.ops", "view.crm",
             "view.automation", "view.knowledge", "view.ai",
             "project.write", "task.write", "allocation.confirm", "ops.write", "workflow.write",
             "simulate", "ai.assist", "commitment.read", "knowledge.write"},
-    "ai_lead": {"view.overview", "view.projects", "view.ai", "view.research", "view.knowledge",
+    "ai_lead": {"notes.write", "view.twin", "view.overview", "view.projects", "view.ai", "view.research", "view.knowledge",
                 "view.workforce", "view.crm",
                 "task.write", "ai.write", "compute.write", "ai.assist", "knowledge.write", "commitment.read"},
-    "researcher": {"view.overview", "view.research", "view.ai", "view.projects", "view.knowledge",
+    "researcher": {"notes.write", "view.overview", "view.research", "view.ai", "view.projects", "view.knowledge",
                    "research.write", "task.write", "knowledge.write"},
-    "hr": {"view.overview", "view.workforce", "view.knowledge", "view.projects",
+    "hr": {"notes.write", "view.overview", "view.workforce", "view.knowledge", "view.projects",
            "people.write", "knowledge.write"},
-    "finance": {"view.overview", "view.bi", "view.finance", "view.projects", "view.crm", "view.knowledge",
+    "finance": {"notes.write", "view.twin", "view.overview", "view.bi", "view.finance", "view.projects", "view.crm", "view.knowledge",
                 "finance.write", "simulate", "commitment.read", "compute.write"},
-    "growth": {"view.overview", "view.bi", "view.crm", "view.growth", "view.knowledge", "view.projects",
+    "growth": {"notes.write", "view.twin", "view.overview", "view.bi", "view.crm", "view.growth", "view.knowledge", "view.projects",
                "crm.write", "commitment.request", "commitment.read", "message.draft", "growth.write",
                "ai.assist", "knowledge.write"},
-    "cs": {"view.overview", "view.crm", "view.ai", "view.knowledge", "view.projects",
+    "cs": {"notes.write", "view.overview", "view.crm", "view.ai", "view.knowledge", "view.projects",
            "cs.write", "message.draft", "ai.assist", "knowledge.write"},
 }
 

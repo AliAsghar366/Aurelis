@@ -326,6 +326,37 @@ def seed_database(reset: bool = True):
                           status="active", source="seed"))
         db.flush()
 
+        # ---------------- incidents, prompts, planning board
+        from datetime import datetime as _dt
+        now = _dt.combine(T, _dt.min.time()).replace(hour=10)
+        db.add(m.Incident(title="Latency spikes on clause extraction (Lahore Legal Partners)", severity="sev2", status="mitigated",
+                          deployment_id=d_deg.id, owner_id=emps["Adeel Anwar"].id, started=now - timedelta(days=4),
+                          customer_impact="p95 latency 4.1s (target 1.5s) for ~6 hours; 2 SLA minutes breached",
+                          timeline=[{"ts": (now - timedelta(days=4)).isoformat(timespec="minutes"), "note": "Alert: p95 latency above threshold", "by": "monitoring"},
+                                    {"ts": (now - timedelta(days=4, hours=-2)).isoformat(timespec="minutes"), "note": "Rolled back autoscaling change", "by": "Adeel Anwar"},
+                                    {"ts": (now - timedelta(days=3)).isoformat(timespec="minutes"), "note": "Mitigated; root cause analysis pending", "by": "Adeel Anwar"}],
+                          post_actions=["Add load test to release checklist", "Set autoscaling floor to 3 replicas"]))
+        db.add(m.Incident(title="Batch KYC timeouts (Crescent Banking Corp)", severity="sev3", status="open", owner_id=emps["Shahid Rauf"].id,
+                          started=now - timedelta(days=6), customer_impact="~3% of nightly batch retried",
+                          timeline=[{"ts": (now - timedelta(days=6)).isoformat(timespec="minutes"), "note": "Customer reported intermittent timeouts", "by": "Maryam Noor"}], post_actions=[]))
+        for nm, ver, st, cases, pr, owner, note in [
+            ("invoice-extraction-system", "v3", "retired", 120, .91, "Hamza Khan", "baseline"),
+            ("invoice-extraction-system", "v4", "released", 140, .95, "Hamza Khan", "stricter JSON schema"),
+            ("invoice-extraction-system", "v5", "evaluated", 140, .96, "Noor Fatima", "few-shot with customs forms"),
+            ("support-triage-router", "v2", "released", 80, .93, "Bilal Raza", "added urgency rubric"),
+            ("support-triage-router", "v3", "evaluated", 80, .86, "Bilal Raza", "Roman Urdu examples (regressed on English)"),
+            ("contract-clause-summary", "v1", "draft", 0, None, "Rabia Saleem", "first draft")]:
+            db.add(m.PromptVersion(name=nm, version=ver, status=st, test_cases=cases, pass_rate=pr, owner_id=emps[owner].id, change_note=note))
+        for board, text, color, x, y, who in [
+            ("ideas", "Package the Commitment check as a sales add-on", "yellow", 30, 30, "Usman Tariq"),
+            ("ideas", "Roman Urdu support triage for telecom", "blue", 260, 50, "Maryam Noor"),
+            ("ideas", "Reserved GPU contract for Q2", "green", 120, 200, "Hamza Khan"),
+            ("risks", "NLP team is the bottleneck through February", "pink", 40, 40, "Sara Ahmed"),
+            ("risks", "Two vendor contracts renew in January", "yellow", 280, 70, "Hira Sheikh"),
+            ("retro", "Went well: KYC delivery on schedule", "green", 30, 40, "Sara Ahmed"),
+            ("retro", "Improve: request customer data in week 0", "pink", 250, 120, "Junaid Qureshi")]:
+            db.add(m.StickyNote(board=board, text=text, color=color, x=x, y=y, author=who))
+
         audit(db, "system", "seed.loaded", "system", None, {"company": "NUVIO AI", "synthetic": True, "employees": len(EMPLOYEES), "projects": len(PROJECTS)})
         db.commit()
     finally:

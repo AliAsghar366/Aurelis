@@ -4,20 +4,25 @@ Hackathon MVP built from the *AURELIS Project Blueprint* (founder: Ali Asghar). 
 **All data is synthetic** and labelled "DEMO — SYNTHETIC DATA". "AURELIS" is a working name; trademark/domain not verified.
 
 ## What works (real, connected flows)
+**Digital Twin** — the Business Execution Graph (blueprint §4.1) rendered live from stored records: skills → people → projects →
+customers → pipeline/deployments → models, coloured by health, edge thickness = committed hours. Click any node for a deterministic
+impact trace (who and what depends on it, revenue exposed, in-house cover) and run a read-only what-if (§4.5) straight from the node.
 Founder dashboard · CRM opportunities · **Commitment Intelligence** (deterministic accept / conditions / reschedule / decline with
 evidence) · approval centre · project creation from an approved opportunity (milestones, tasks, invoice schedule) · skills-based
 allocation · Kanban (drag & drop, dependencies) + Gantt · workforce capacity & leave → **absence event → workload review** ·
 compute economics (usage × rate) with budget guard · finance/runway · model/eval/deployment views · research pipeline ·
 automation studio (natural language → reviewable workflow, dry-run, activation approval) · resilience simulator (read-only) ·
-hash-chained audit trail · Ctrl+K palette · AI command bar.
-Planned/roadmap only: remaining domains (see blueprint §5, §15), Urdu/voice input, document extraction, prompt registry, PKR display.
+hash-chained audit trail · Ctrl+K palette · AI command bar · sticky-note planning board (ideas / risks / retro) ·
+Investor Readiness Center (verified / estimated / missing flags) · AI Incident & Reliability Center · Prompt Registry with a release gate.
+UI: clean light theme — white canvas, blue boxes, white task cards and modals.
+Planned/roadmap only: remaining domains (see blueprint §5, §15), attendance/onboarding/hiring workflows, Urdu/voice input, document extraction, PKR display.
 
 ## Run
 ```bash
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 uvicorn backend.app.main:app --port 8000      # auto-seeds data/aurelis.db on first start
 open http://localhost:8000
-pytest -q                                     # 29 tests: commitment logic, permissions, approval gates, audit, simulator
+pytest -q                                     # 37 tests: commitment logic, permissions, approval gates, audit, simulator, digital twin
 ```
 Reset the demo: Administration → Policies → *Reset demo data* (founder) or `python -m backend.app.seed`.
 
@@ -27,7 +32,8 @@ Reset the demo: Administration → Policies → *Reset demo data* (founder) or `
 3. Persona **Sara Ahmed (Ops)** → CRM → **Create project** → Propose/Confirm allocation → Kanban.
 4. Persona **Hira (Finance)** / **Hamza (AI lead)** → project economics, compute, model evals; AI Engineering → Compute purchase → needs approval.
 5. Persona **Zain Abbas (HR)** → Workforce → approve Bilal Raza's pending leave → persona **Sara** → Approval Centre shows the capacity review (tasks reassigned on approve). Re-run the Meridian check: recommendation becomes *reschedule*.
-6. Founder → Overview and Knowledge & Strategy → run a simulation; Administration → Audit trail (chain verified).
+6. Founder → **Digital Twin** → click Bilal Raza → see the two projects and customers that depend on him, in-house cover, and run the what-if (uncovered hours, billing at risk).
+7. Founder → Overview; Administration → Audit trail (chain verified).
 
 ## Configuration
 | Variable | Purpose |

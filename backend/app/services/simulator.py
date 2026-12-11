@@ -22,6 +22,7 @@ def simulate(db: Session, scenario: str, params: dict) -> dict:
     after_rr = dict(rr)
     assumptions, affected, alternatives = [], [], []
     extra_cash = 0.0
+    delivery_risk = None
     start, horizon = today(), today() + timedelta(weeks=8)
     util_before = cap.utilization(db, start, horizon)
     util_after = util_before
@@ -73,10 +74,20 @@ def simulate(db: Session, scenario: str, params: dict) -> dict:
         util_before = cap.utilization(db, start, end)
         util_after = cap.utilization(db, start, end, extra_leave=[(e.id, start, end)])
         assumptions += [f"{e.name} is unavailable for {weeks:.0f} weeks from today; payroll continues; no replacement hired."]
+        lost_by_skill, rev_exposed = {}, 0.0
         for a in db.scalars(select(m.Assignment).where(m.Assignment.employee_id == e.id, m.Assignment.status == "confirmed")):
             if a.end >= start and a.start <= end:
                 p = db.get(m.Project, a.project_id)
                 affected.append({"type": "assignment", "project": p.name, "skill": a.skill, "hours_per_week": a.hours_per_week})
+                lost_by_skill[a.skill] = lost_by_skill.get(a.skill, 0) + a.hours_per_week * weeks
+                rev_exposed += p.contract_value_usd / max((p.end - p.start).days / 30.4, 1) * weeks / 4.33
+        cover, _ = cap.skill_supply(db, lost_by_skill, start, end, exclude_emp={e.id}) if lost_by_skill else ({}, [])
+        lost = sum(lost_by_skill.values())
+        coverable = sum(c["available"] for c in cover.values())
+        uncovered = max(lost - coverable, 0)
+        delivery_risk = {"hours_lost": round(lost, 1), "hours_coverable_in_house": round(coverable, 1), "uncovered_hours": round(uncovered, 1),
+                         "revenue_at_risk_usd": round(rev_exposed * (uncovered / lost) if lost else 0, 2),
+                         "basis": "lost = assignment h/wk x weeks; cover = colleagues' free hours with the same skill (utilisation target applied)"}
         for skill, lvl in (e.skills or {}).items():
             if lvl >= 3:
                 subs = [x for x in db.scalars(select(m.Employee).where(m.Employee.status == "active", m.Employee.id != e.id))
@@ -96,5 +107,5 @@ def simulate(db: Session, scenario: str, params: dict) -> dict:
                       for k in ("monthly_revenue_usd", "monthly_costs_usd", "monthly_net_usd", "cash_usd", "runway_months")},
             "capacity_before": {k: util_before[k] for k in ("capacity_h", "committed_h", "utilization")},
             "capacity_after": {k: util_after[k] for k in ("capacity_h", "committed_h", "utilization")},
-            "affected": affected, "alternatives": alternatives,
+            "affected": affected, "alternatives": alternatives, "delivery_risk": delivery_risk,
             "read_only": True, "note": "Simulation only. No live data was changed."}

@@ -360,3 +360,43 @@ class Setting(Base):
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value: Mapped[dict] = mapped_column(JSON)
+
+
+class StickyNote(Base):
+    """Collaborative planning board (ideas, risks, retrospectives)."""
+    __tablename__ = "sticky_notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    board: Mapped[str] = mapped_column(String(20), default="ideas")  # ideas / risks / retro
+    text: Mapped[str] = mapped_column(String(300))
+    color: Mapped[str] = mapped_column(String(10), default="yellow")
+    x: Mapped[float] = mapped_column(Float, default=20)
+    y: Mapped[float] = mapped_column(Float, default=20)
+    author: Mapped[str] = mapped_column(String(80), default="")
+
+
+class Incident(Base):
+    """AI Incident & Reliability Center."""
+    __tablename__ = "incidents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    severity: Mapped[str] = mapped_column(String(10), default="sev3")  # sev1..sev4
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open/mitigated/resolved
+    deployment_id: Mapped[Optional[int]] = mapped_column(ForeignKey("deployments.id"), nullable=True)
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey("employees.id"), nullable=True)
+    started: Mapped[datetime] = mapped_column(DateTime)
+    timeline: Mapped[list] = mapped_column(JSON, default=list)  # [{ts, note}]
+    customer_impact: Mapped[str] = mapped_column(String(300), default="")
+    post_actions: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class PromptVersion(Base):
+    """Prompt Registry: versions, owners, test cases, release status."""
+    __tablename__ = "prompt_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    version: Mapped[str] = mapped_column(String(20))
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey("employees.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft/evaluated/released/retired
+    test_cases: Mapped[int] = mapped_column(Integer, default=0)
+    pass_rate: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    change_note: Mapped[str] = mapped_column(String(300), default="")

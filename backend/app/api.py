@@ -985,3 +985,156 @@ def internal_process(eid: int, x_aurelis_secret: Optional[str] = Header(default=
     audit(db, "lambda", "event.processed", "event", ev.id, {"type": ev.type, "ran": did})
     db.commit()
     return {"processed": did}
+
+
+# ------------------------------------------------------------------ digital twin (Business Execution Graph)
+from .services import twin as twin_svc  # noqa: E402
+
+
+@router.get("/twin")
+def twin(actor: Actor = Depends(require("view.twin")), db: Session = Depends(get_db)):
+    return twin_svc.build(db)
+
+
+@router.get("/twin/impact")
+def twin_impact(node: str, actor: Actor = Depends(require("view.twin")), db: Session = Depends(get_db)):
+    try:
+        return twin_svc.impact(db, node)
+    except KeyError:
+        raise HTTPException(404, f"Node {node} not found in the twin")
+
+
+# ------------------------------------------------------------------ sticky-note planning board
+class NoteIn(BaseModel):
+    board: str = Field(default="ideas", pattern="^(ideas|risks|retro)$")
+    text: str = Field(min_length=1, max_length=300)
+    color: str = Field(default="yellow", pattern="^(yellow|blue|green|pink)$")
+    x: float = Field(default=20, ge=0, le=3000)
+    y: float = Field(default=20, ge=0, le=3000)
+
+
+class NoteMove(BaseModel):
+    x: Optional[float] = Field(default=None, ge=0, le=3000)
+    y: Optional[float] = Field(default=None, ge=0, le=3000)
+    text: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    board: Optional[str] = Field(default=None, pattern="^(ideas|risks|retro)$")
+
+
+@router.get("/notes")
+def notes(board: Optional[str] = None, actor: Actor = Depends(current_actor), db: Session = Depends(get_db)):
+    stmt = select(m.StickyNote).order_by(m.StickyNote.id)
+    if board:
+        stmt = stmt.where(m.StickyNote.board == board)
+    return [to_dict(n) for n in db.scalars(stmt)]
+
+
+@router.post("/notes", status_code=201)
+def add_note(body: NoteIn, actor: Actor = Depends(require("notes.write")), db: Session = Depends(get_db)):
+    n = m.StickyNote(**body.model_dump(), author=actor.name)
+    db.add(n)
+    db.flush()
+    audit(db, actor.label, "note.added", "note", n.id, {"board": n.board})
+    db.commit()
+    return to_dict(n)
+
+
+@router.patch("/notes/{nid}")
+def move_note(nid: int, body: NoteMove, actor: Actor = Depends(require("notes.write")), db: Session = Depends(get_db)):
+    n = get_or_404(db, m.StickyNote, nid)
+    for k, v in body.model_dump(exclude_none=True).items():
+        setattr(n, k, v)
+    db.commit()
+    return to_dict(n)
+
+
+@router.delete("/notes/{nid}")
+def delete_note(nid: int, actor: Actor = Depends(require("notes.write")), db: Session = Depends(get_db)):
+    n = get_or_404(db, m.StickyNote, nid)
+    if n.author != actor.name and actor.role != "founder":
+        raise HTTPException(403, "Only the author or the founder can remove a note")
+    audit(db, actor.label, "note.removed", "note", n.id, {"text": n.text[:80]})
+    db.delete(n)
+    db.commit()
+    return {"deleted": nid}
+
+
+# ------------------------------------------------------------------ investor readiness center
+@router.get("/investor")
+def investor(actor: Actor = Depends(require("view.finance")), db: Session = Depends(get_db)):
+    """Only verified internal records; missing or estimated values are flagged, never invented."""
+    rr = fin.run_rate(db)
+    series = fin.monthly_revenue_series(db)
+    paid = [s["paid"] for s in series][:-1]  # complete months only (current month is partial)
+    growth = None
+    if len(paid) >= 4 and paid[-4] > 0 and paid[-1] > 0:
+        growth = round((paid[-1] / paid[-4]) ** (1 / 3) * 100 - 100, 1)
+    active = db.scalars(select(m.Customer).where(m.Customer.status == "active")).all()
+    mrr = sum(c.mrr_usd for c in active)
+    depts: dict[str, int] = {}
+    for e in db.scalars(select(m.Employee).where(m.Employee.status == "active")):
+        depts[e.department.name] = depts.get(e.department.name, 0) + 1
+    prod_models = db.scalars(select(m.ModelRecord).where(m.ModelRecord.status == "production")).all()
+    conc = fin.customer_concentration(db)
+
+    def item(section, label, value, status, source):
+        return {"section": section, "label": label, "value": value, "status": status, "source": source}
+    items = [
+        item("Traction", "Active business customers", len(active), "verified", "customers.status = active"),
+        item("Traction", "Subscription MRR", round(mrr, 2), "verified", "customers.mrr_usd"),
+        item("Traction", "Monthly revenue run-rate", rr["monthly_revenue_usd"], "estimated", rr["basis"]),
+        item("Traction", "Paid revenue growth (3-mo CMGR, complete months)", growth, "verified" if growth is not None else "missing", "paid invoices by month"),
+        item("Traction", "Top customer share", conc.get("top_share_pct"), "estimated", "share of monthly revenue run-rate"),
+        item("Financials", "Cash balance", rr["cash_usd"], "verified", "finance setting (entered by finance)"),
+        item("Financials", "Monthly net burn", rr["monthly_net_usd"], "estimated", "run-rate revenue minus payroll, compute and expenses"),
+        item("Financials", "Runway (months)", rr["runway_months"], "estimated", rr["runway_note"]),
+        item("Financials", "Audited accounts", None, "missing", "not held in AURELIS"),
+        item("Team", "Headcount", sum(depts.values()), "verified", "employees"),
+        item("Team", "Departments", depts, "verified", "employees.department"),
+        item("Product", "Models in production", [x.name for x in prod_models], "verified", "models.status = production"),
+        item("Product", "Live customer deployments", db.query(m.Deployment).filter(m.Deployment.status.in_(["live", "degraded"])).count(), "verified", "deployments"),
+        item("Product", "Net revenue retention", None, "missing", "requires 12 months of cohort data"),
+    ]
+    total = len(items)
+    return {"items": items, "completeness_pct": round(sum(1 for i in items if i["status"] != "missing") / total * 100),
+            "verified": sum(1 for i in items if i["status"] == "verified"), "estimated": sum(1 for i in items if i["status"] == "estimated"),
+            "missing": sum(1 for i in items if i["status"] == "missing"),
+            "note": "Snapshot built only from internal records. Estimated and missing values are labelled; nothing is fabricated. [SYNTHETIC DEMO DATA]"}
+
+
+# ------------------------------------------------------------------ AI incidents & prompt registry
+@router.get("/ai/reliability")
+def ai_reliability(actor: Actor = Depends(require("view.ai")), db: Session = Depends(get_db)):
+    emp = {e.id: e.name for e in db.scalars(select(m.Employee))}
+    return {"incidents": [to_dict(i, {"owner": emp.get(i.owner_id)}) for i in db.scalars(select(m.Incident).order_by(m.Incident.started.desc()))],
+            "prompts": [to_dict(p, {"owner": emp.get(p.owner_id)}) for p in db.scalars(select(m.PromptVersion).order_by(m.PromptVersion.name, m.PromptVersion.id))]}
+
+
+class IncidentNote(BaseModel):
+    note: str = Field(min_length=2, max_length=300)
+    status: Optional[str] = Field(default=None, pattern="^(open|mitigated|resolved)$")
+
+
+@router.post("/ai/incidents/{iid}/update")
+def update_incident(iid: int, body: IncidentNote, actor: Actor = Depends(require("ai.write")), db: Session = Depends(get_db)):
+    i = get_or_404(db, m.Incident, iid)
+    i.timeline = [*i.timeline, {"ts": datetime.utcnow().isoformat(timespec="minutes"), "note": body.note, "by": actor.name}]
+    if body.status:
+        i.status = body.status
+    audit(db, actor.label, "incident.updated", "incident", i.id, body.model_dump())
+    db.commit()
+    return to_dict(i)
+
+
+@router.post("/ai/prompts/{pid}/promote", status_code=201)
+def promote_prompt(pid: int, actor: Actor = Depends(require("ai.write")), db: Session = Depends(get_db)):
+    p = get_or_404(db, m.PromptVersion, pid)
+    if p.pass_rate is None or p.test_cases < 10:
+        raise HTTPException(409, "Prompt needs an evaluation (>= 10 test cases) before promotion")
+    if p.pass_rate < 0.9:
+        raise HTTPException(409, f"Pass rate {p.pass_rate:.0%} is below the 90% release bar")
+    p.status = "released"
+    for other in db.scalars(select(m.PromptVersion).where(m.PromptVersion.name == p.name, m.PromptVersion.id != p.id, m.PromptVersion.status == "released")):
+        other.status = "retired"
+    audit(db, actor.label, "prompt.promoted", "prompt", p.id, {"name": p.name, "version": p.version, "pass_rate": p.pass_rate})
+    db.commit()
+    return to_dict(p)
