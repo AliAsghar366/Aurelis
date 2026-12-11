@@ -10,6 +10,28 @@ def _now():
     return datetime.utcnow()
 
 
+class Team(Base):
+    """Workspace scope: a business unit or client team that owns people and projects."""
+    __tablename__ = "teams"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+    kind: Mapped[str] = mapped_column(String(20), default="business_unit")  # business_unit / client_team
+    description: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Integration(Base):
+    """Inbound connector. The token is shown once; only its SHA-256 is stored."""
+    __tablename__ = "integrations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))  # accounting / hris / git / ticketing
+    name: Mapped[str] = mapped_column(String(80))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active / paused
+    created: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    last_event_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    event_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Department(Base):
     __tablename__ = "departments"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -26,6 +48,7 @@ class Employee(Base):
     weekly_hours: Mapped[float] = mapped_column(Float, default=40)
     hourly_cost_usd: Mapped[float] = mapped_column(Float, default=25)
     status: Mapped[str] = mapped_column(String(20), default="active")
+    team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"), nullable=True)
     department: Mapped[Department] = relationship()
 
 
@@ -95,6 +118,7 @@ class Project(Base):
     compute_budget_usd: Mapped[float] = mapped_column(Float, default=0)
     budget_usd: Mapped[float] = mapped_column(Float, default=0)  # total cost budget
     description: Mapped[str] = mapped_column(Text, default="")
+    team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"), nullable=True)
     customer: Mapped[Customer] = relationship()
 
 

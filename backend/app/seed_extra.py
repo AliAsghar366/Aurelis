@@ -141,3 +141,18 @@ def seed_extras(db, T, rnd):
     db.add(m.Objective(title="Grow a diversified customer base", quarter=q, owner_role="growth", key_results=[
         {"name": "Active customers", "metric": "live:active_customers", "baseline": 10, "target": 22, "unit": ""},
         {"name": "Open pipeline", "metric": "live:open_pipeline_usd", "baseline": 50000, "target": 250000, "unit": "usd"}]))
+
+
+def seed_teams(db):
+    """Three workspaces. People follow their department; projects are spread over the delivery teams."""
+    teams = [m.Team(name="Applied AI", kind="business_unit", description="Model delivery for customer projects"),
+             m.Team(name="Platform & MLOps", kind="business_unit", description="Infrastructure, deployment and reliability"),
+             m.Team(name="Customer Delivery", kind="client_team", description="Customer-facing delivery, growth and operations")]
+    db.add_all(teams)
+    db.flush()
+    by_dept = {"AI Engineering": 0, "Research": 0, "Platform & MLOps": 1, "Growth & Customer Success": 2, "Operations": 2, "Finance & People": 2}
+    for e in db.scalars(select(m.Employee)):
+        e.team_id = teams[by_dept.get(e.department.name, 2)].id
+    for i, p in enumerate(db.scalars(select(m.Project).order_by(m.Project.id))):
+        p.team_id = teams[i % 3].id
+    db.flush()

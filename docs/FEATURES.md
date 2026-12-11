@@ -27,8 +27,8 @@ The same catalogue is served by `GET /api/features` (`backend/app/features.py`) 
 | 17 | Administration & Governance | Live | Backend RBAC for 8 roles, SHA-256 hash-chained audit with verification, autonomy modes, policy settings, event-bus inspector | Intelligence → Administration |
 | 18 | AURELIS Assistant | Live | Command bar (questions, workflow drafts), Ctrl+K palette across all records; template provider locally, Amazon Bedrock in AWS mode | Top bar |
 | 19 | Single sign-on | Roadmap | Amazon Cognito replacing the role switcher | — |
-| 20 | Multi-team workspaces | Roadmap | Separate data scopes per business unit or client team | — |
-| 21 | External integrations | Roadmap | Accounting, HRIS, Git and ticketing connectors feeding the event bus | — |
+| 20 | Multi-team workspaces | Live | Business units and client teams own people and projects; workspace filter on Projects and Workforce | Teams page |
+| 21 | External integrations | Live | Token-authenticated webhook connectors (accounting, HRIS, Git, ticketing) feeding the event bus and audit trail | Integrations page |
 
 ## AWS architecture
 

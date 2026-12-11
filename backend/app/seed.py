@@ -360,6 +360,8 @@ def seed_database(reset: bool = True):
         db.flush()
         from .seed_extra import seed_extras
         seed_extras(db, T, rnd)
+        from .seed_extra import seed_teams
+        seed_teams(db)
         audit(db, "system", "seed.loaded", "system", None, {"company": "NUVIO AI", "dataset": "initial", "employees": len(EMPLOYEES), "projects": len(PROJECTS)})
         db.commit()
     finally:

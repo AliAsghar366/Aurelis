@@ -510,9 +510,12 @@ def submit_message(mid: int, actor: Actor = Depends(require("message.draft")), d
 
 # ------------------------------------------------------------------ projects / tasks
 @router.get("/projects")
-def projects(actor: Actor = Depends(require("view.projects")), db: Session = Depends(get_db)):
+def projects(team: Optional[int] = None, actor: Actor = Depends(require("view.projects")), db: Session = Depends(get_db)):
     out = []
-    for p in db.scalars(select(m.Project).order_by(m.Project.id)):
+    q = select(m.Project).order_by(m.Project.id)
+    if team:
+        q = q.where(m.Project.team_id == team)
+    for p in db.scalars(q):
         h = fin.project_health(db, p)
         out.append(to_dict(p, {"customer": p.customer.name, "health": h["level"], "progress_pct": h["progress_pct"]}))
     return out
@@ -657,11 +660,14 @@ def confirm_allocation(pid: int, actor: Actor = Depends(require("allocation.conf
 
 # ------------------------------------------------------------------ workforce
 @router.get("/employees")
-def employees(actor: Actor = Depends(require("view.workforce")), db: Session = Depends(get_db)):
+def employees(team: Optional[int] = None, actor: Actor = Depends(require("view.workforce")), db: Session = Depends(get_db)):
     t = today()
     out = []
     util = {e["employee_id"]: e for e in cap.utilization(db, t, t + timedelta(weeks=4))["employees"]}
-    for e in db.scalars(select(m.Employee).order_by(m.Employee.id)):
+    eq = select(m.Employee).order_by(m.Employee.id)
+    if team:
+        eq = eq.where(m.Employee.team_id == team)
+    for e in db.scalars(eq):
         leaves = [to_dict(l) for l in db.scalars(select(m.Leave).where(m.Leave.employee_id == e.id, m.Leave.end >= t, m.Leave.status != "rejected"))]
         out.append(to_dict(e, {"department": e.department.name, "utilization_4w": util[e.id]["utilization"], "leaves": leaves,
                                "hourly_cost_usd": e.hourly_cost_usd if has_perm(actor.role, "finance.write") or actor.role in ("founder", "hr") else None}))

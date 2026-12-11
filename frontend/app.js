@@ -5,7 +5,7 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const usd = v => { if (v == null) return "n/a"; const pk = state.ccy === "PKR" && state.meta, x = pk ? v * state.meta.pkr_per_usd : v; return (x < 0 ? "−" : "") + (pk ? "Rs " : "$") + Math.abs(Math.round(x)).toLocaleString(); };
 const pct = v => v == null ? "n/a" : (v * 100).toFixed(0) + "%";
 const num = (v, d = 1) => v == null ? "n/a" : Number(v).toLocaleString(undefined, { maximumFractionDigits: d });
-const state = { ccy: localStorage.getItem("ccy") || "USD", persona: localStorage.getItem("persona") || "1", me: null, meta: null, route: "overview", params: {}, personas: [] };
+const state = { team: localStorage.getItem("team") || "", ccy: localStorage.getItem("ccy") || "USD", persona: localStorage.getItem("persona") || "1", me: null, meta: null, route: "overview", params: {}, personas: [] };
 
 async function api(method, url, body) {
   const res = await fetch("/api" + url, { method, headers: { "Content-Type": "application/json", "X-Persona": state.persona, ...(localStorage.getItem("token") ? { Authorization: "Bearer " + localStorage.getItem("token") } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -54,14 +54,14 @@ const healthDot = h => `<span class="dot ${h}"></span>${h}`;
 const NAV = [
   ["§Command"], ["overview", "Founder Command Center", "layout-dashboard", "view.overview"], ["twin", "Digital Twin", "network", "view.twin"], ["approvals", "Approval Centre", "badge-check", null],
   ["bi", "Business Intelligence", "chart-column", "view.bi"], ["§Delivery"], ["projects", "Projects & Tasks", "kanban", "view.projects"],
-  ["workforce", "Workforce", "users", "view.workforce"], ["hr", "People & HR", "user-plus", "view.hr"], ["ops", "Operations & Vendors", "truck", "view.ops"], ["§AI"], ["ai", "AI Engineering", "cpu", "view.ai"], ["research", "Research Lab", "flask-conical", "view.research"],
+  ["workforce", "Workforce", "users", "view.workforce"], ["teams", "Teams", "network", "view.workforce"], ["hr", "People & HR", "user-plus", "view.hr"], ["ops", "Operations & Vendors", "truck", "view.ops"], ["§AI"], ["ai", "AI Engineering", "cpu", "view.ai"], ["research", "Research Lab", "flask-conical", "view.research"],
   ["§Business"], ["crm", "Customers & CRM", "handshake", "view.crm"], ["finance", "Finance", "wallet", "view.finance"],
   ["growth", "Growth & Marketing", "trending-up", "view.growth"], ["§Intelligence & governance"], ["automation", "Automation Studio", "workflow", "view.automation"],
-  ["strategy", "Knowledge & Strategy", "lightbulb", "view.knowledge"], ["compliance", "Risk & Compliance", "shield-alert", "view.compliance"], ["admin", "Administration & Governance", "shield-check", "view.admin"],
+  ["strategy", "Knowledge & Strategy", "lightbulb", "view.knowledge"], ["compliance", "Risk & Compliance", "shield-alert", "view.compliance"], ["admin", "Administration & Governance", "shield-check", "view.admin"], ["integrations", "Integrations", "workflow", "view.admin"],
   ["§Platform"], ["features", "Features & AWS Architecture", "layers", null]];
 /* per-page hero: [illustration, eyebrow] — illustrations from unDraw (open licence), recoloured AWS orange */
 const HERO = { overview: ["dashboard", "Command"], twin: ["connected-world", "Digital twin"], approvals: ["approve", "Governance"], bi: ["data-trends", "Intelligence"],
-  projects: ["completed-tasks", "Delivery"], projectDetail: ["process", "Delivery"], workforce: ["engineering-team", "People"], ops: ["deliveries", "Operations"], ai: ["artificial-intelligence", "AI engineering"],
+  projects: ["completed-tasks", "Delivery"], projectDetail: ["process", "Delivery"], workforce: ["engineering-team", "People"], teams: ["engineering-team", "People"], integrations: ["process", "Platform"], ops: ["deliveries", "Operations"], ai: ["artificial-intelligence", "AI engineering"],
   research: ["ai-research-assistant", "Research"], crm: ["business-deal", "Customers"], finance: ["financial-data", "Finance"], growth: ["growth-analytics", "Growth"],
   automation: ["process", "Automation"], strategy: ["forming-ideas", "Strategy"], admin: ["security-on", "Governance"], hr: ["onboarding", "People"], compliance: ["terms", "Governance"], features: ["launching", "Platform"] };
 const can = p => !p || state.me.permissions.includes("*") || state.me.permissions.includes(p);
@@ -85,6 +85,47 @@ const tabsHtml = (tabs, cur) => `<div class="tabs" role="tablist">${tabs.map(([k
 function wireTabs(key) { $$("[data-tab]").forEach(b => b.onclick = () => { state.params[key] = b.dataset.tab; render(); }); }
 
 const PAGES = {};
+/* ---------- Workspaces (teams) ---------- */
+const tq = () => state.team ? "?team=" + encodeURIComponent(state.team) : "";
+const teamFilter = tms => tms.length ? `<div class="row" style="margin:0 0 12px"><label class="small">Workspace <select id="team-filter" aria-label="Workspace"><option value="">All teams</option>${tms.map(t => `<option value="${t.id}" ${String(t.id) === state.team ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select></label></div>` : "";
+const wireTeamFilter = () => { const f = $("#team-filter"); if (f) f.onchange = () => { state.team = f.value; localStorage.setItem("team", state.team); render(); }; };
+PAGES.teams = async () => {
+  const [tms, emps, projs] = await Promise.all([get("/teams"), get("/employees"), get("/projects")]); const canW = can("team.write");
+  PAGES.teams.after = () => {
+    $$("[data-open]").forEach(b => b.onclick = () => { state.team = b.dataset.open; localStorage.setItem("team", state.team); go(b.dataset.to); });
+    const f = $("#team-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/teams", { name: $("#tm-n").value, kind: $("#tm-k").value, description: $("#tm-d").value }), "Team created"); if (r) render(); };
+    $$("[data-emp-team]").forEach(s => s.onchange = async () => { await act(() => api("PUT", "/employees/" + s.dataset.empTeam + "/team", { team_id: s.value ? +s.value : null }), "Person moved"); render(); });
+    $$("[data-proj-team]").forEach(s => s.onchange = async () => { await act(() => api("PUT", "/projects/" + s.dataset.projTeam + "/team", { team_id: s.value ? +s.value : null }), "Project moved"); render(); });
+  };
+  const opts = cur => `<option value="">No team</option>` + tms.map(t => `<option value="${t.id}" ${t.id === cur ? "selected" : ""}>${esc(t.name)}</option>`).join("");
+  return header("Teams", "Business units and client teams. Each owns people and projects; pick a workspace to filter Projects and Workforce.") + `
+  <div class="grid g3">${tms.map(t => `<div class="card"><div class="row spread"><h2>${esc(t.name)}</h2><span class="pill">${t.kind === "client_team" ? "client team" : "business unit"}</span></div><p class="small mute">${esc(t.description)}</p>
+    <div class="small"><b>${t.people}</b> people · <b>${t.active_projects}</b> active projects · ${usd(t.contract_value_usd)} contracted${t.utilization_4w != null ? " · " + pct(t.utilization_4w) + " utilised" : ""}</div>
+    <div class="row mt"><button class="btn small" data-open="${t.id}" data-to="projects">Projects</button><button class="btn ghost small" data-open="${t.id}" data-to="workforce">People</button></div></div>`).join("")}</div>
+  ${canW ? `<form id="team-form" class="card row mt"><input id="tm-n" required minlength="2" placeholder="New team name" style="flex:1;min-width:200px" aria-label="Team name"><select id="tm-k" aria-label="Kind"><option value="business_unit">business unit</option><option value="client_team">client team</option></select><input id="tm-d" placeholder="Description" style="flex:1" aria-label="Description"><button class="btn small">Add team</button></form>` : ""}
+  <div class="grid g2 mt"><div class="card"><h2>People</h2><table><tr><th>Name</th><th>Team</th></tr>${emps.map(e => `<tr><td>${esc(e.name)}<div class="small mute">${esc(e.title)}</div></td><td>${canW ? `<select data-emp-team="${e.id}" aria-label="Team for ${esc(e.name)}">${opts(e.team_id)}</select>` : esc((tms.find(t => t.id === e.team_id) || {}).name || "—")}</td></tr>`).join("")}</table></div>
+  <div class="card"><h2>Projects</h2><table><tr><th>Project</th><th>Team</th></tr>${projs.map(p => `<tr><td>${esc(p.name)}</td><td>${canW ? `<select data-proj-team="${p.id}" aria-label="Team for ${esc(p.name)}">${opts(p.team_id)}</select>` : esc((tms.find(t => t.id === p.team_id) || {}).name || "—")}</td></tr>`).join("")}</table></div></div>`;
+};
+
+/* ---------- Integrations ---------- */
+PAGES.integrations = async () => {
+  const d = await get("/integrations"); const canW = can("integration.write"); const origin = location.origin;
+  PAGES.integrations.after = () => {
+    const f = $("#int-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/integrations", { kind: $("#in-k").value, name: $("#in-n").value }), "Connector created"); if (r) { state.params.secret = r; render(); } };
+    $$("[data-rot]").forEach(b => b.onclick = async () => { if (!confirm("Rotate the token? The old one stops working immediately.")) return; const r = await act(() => post("/integrations/" + b.dataset.rot + "/rotate"), "Token rotated"); if (r) { state.params.secret = r; render(); } });
+    $$("[data-tog]").forEach(b => b.onclick = async () => { await act(() => patch("/integrations/" + b.dataset.tog, { status: b.dataset.to }), "Updated"); render(); });
+    $$("[data-test]").forEach(b => b.onclick = async () => { const r = await act(() => post("/integrations/" + b.dataset.test + "/test"), "Sample event published"); if (r) render(); });
+  };
+  const sec = state.params.secret; delete state.params.secret;
+  return header("Integrations", "Accounting, HRIS, Git and ticketing tools send signed-in-by-token webhooks. Each event lands on the event bus and the audit trail.") +
+  (sec ? `<div class="card" role="status"><h2>Token for ${esc(sec.name)} — copy it now</h2><p class="small mute">It is shown once and stored only as a hash.</p><pre style="white-space:pre-wrap;word-break:break-all">${esc(sec.token)}</pre>
+  <p class="small">Send events with <code>POST ${esc(origin + sec.webhook_path)}</code> and header <code>X-Integration-Token</code>, body <code>{"event":"${esc(sec.events[0])}","data":{…}}</code></p></div>` : "") + `
+  <div class="card"><div class="tbl-wrap"><table><tr><th>Connector</th><th>Type</th><th>Events accepted</th><th>Status</th><th>Received</th><th>Last event</th><th></th></tr>
+  ${d.items.length ? d.items.map(i => `<tr><td><b>${esc(i.name)}</b><div class="small mute">${esc(i.webhook_path)}</div></td><td>${esc(d.kinds[i.kind].label)}</td><td class="small">${i.events.map(esc).join(", ")}</td><td><span class="pill ${i.status === "active" ? "ok" : ""}">${i.status}</span></td><td>${i.event_count}</td><td class="small">${i.last_event_at ? esc(i.last_event_at.replace("T", " ")) : "—"}</td>
+  <td>${canW ? `<div class="row"><button class="btn ghost small" data-test="${i.id}">Send test</button><button class="btn ghost small" data-tog="${i.id}" data-to="${i.status === "active" ? "paused" : "active"}">${i.status === "active" ? "Pause" : "Resume"}</button><button class="btn ghost small" data-rot="${i.id}">Rotate token</button></div>` : ""}</td></tr>`).join("") : `<tr><td colspan="7" class="mute">No connectors yet.</td></tr>`}</table></div></div>
+  ${canW ? `<form id="int-form" class="card row mt"><select id="in-k" aria-label="Type">${Object.entries(d.kinds).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join("")}</select><input id="in-n" required minlength="2" placeholder="Connector name, e.g. Xero production" style="flex:1;min-width:240px" aria-label="Name"><button class="btn small">Create connector</button></form>` : ""}
+  <div class="card mt"><h2>What each connector does</h2>${Object.values(d.kinds).map(k => `<div class="small" style="margin:6px 0"><b>${esc(k.label)}</b> — ${esc(k.note)}</div>`).join("")}</div>`;
+};
 /* ---------- Overview ---------- */
 PAGES.overview = async () => {
   const d = await get("/dashboard"); const k = d.kpis, rr = d.run_rate, hi = d.health_index;
@@ -138,8 +179,9 @@ PAGES.bi = async () => {
 /* ---------- Projects & tasks ---------- */
 PAGES.projects = async () => {
   if (state.params.id) return projectDetail(state.params.id);
-  const ps = await get("/projects");
-  return header("Projects & Tasks", `${ps.length} projects`) + `<div class="card"><div class="tbl-wrap"><table><tr><th>Project</th><th>Customer</th><th>Status</th><th>Health</th><th>Progress</th><th>Window</th><th>Contract</th></tr>
+  const ps = await get("/projects" + tq()); const tms = await get("/teams").catch(() => []);
+  PAGES.projects.after = wireTeamFilter;
+  return header("Projects & Tasks", `${ps.length} projects`) + teamFilter(tms) + `<div class="card"><div class="tbl-wrap"><table><tr><th>Project</th><th>Customer</th><th>Status</th><th>Health</th><th>Progress</th><th>Window</th><th>Contract</th></tr>
   ${ps.map(p => `<tr class="click" data-go="projects" data-id="${p.id}"><td><b>${esc(p.name)}</b></td><td>${esc(p.customer)}</td><td>${p.status}</td><td class="${p.health}">${healthDot(p.health)}</td><td style="min-width:90px"><div class="bar"><i style="width:${p.progress_pct}%"></i></div></td><td>${p.start} → ${p.end}</td><td>${usd(p.contract_value_usd)}</td></tr>`).join("")}</table></div></div>`;
 };
 async function projectDetail(id) {
@@ -178,15 +220,15 @@ async function projectDetail(id) {
 /* ---------- Workforce ---------- */
 PAGES.workforce = async () => {
   const wk = state.params.week || null;
-  const [emps, cap, leaves, ts, projs] = await Promise.all([get("/employees"), get("/capacity?weeks=10"), get("/leaves"), get("/timesheets" + (wk ? "?week_start=" + wk : "")), can("task.write") ? get("/projects") : Promise.resolve([])]);
+  const tms = await get("/teams").catch(() => []); const [emps, cap, leaves, ts, projs] = await Promise.all([get("/employees" + tq()), get("/capacity?weeks=10"), get("/leaves"), get("/timesheets" + (wk ? "?week_start=" + wk : "")), can("task.write") ? get("/projects") : Promise.resolve([])]);
   const canP = can("people.write");
-  PAGES.workforce.after = () => {
+  PAGES.workforce.after = () => { wireTeamFilter();
     $$("[data-leave]").forEach(b => b.onclick = async () => { const ok = b.dataset.ok === "1"; const r = await act(() => post(`/leaves/${b.dataset.leave}/decide`, { approve: ok }), ok ? "Leave approved — absence event emitted; capacity review created for operations" : "Leave rejected"); if (r) render(); });
     $$("[data-week]").forEach(b => b.onclick = () => { const d = new Date(ts.week_start + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + (+b.dataset.week) * 7); state.params.week = d.toISOString().slice(0, 10); render(); });
     const tf = $("#time-form"); if (tf) tf.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/time-entries", { employee_id: +$("#tm-emp").value, project_id: +$("#tm-prj").value, day: $("#tm-day").value, hours: +$("#tm-h").value }), "Time logged"); if (r) render(); };
     const f = $("#leave-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/leaves", { employee_id: +$("#lv-emp").value, start: $("#lv-s").value, end: $("#lv-e").value, reason: $("#lv-r").value }), "Leave request recorded"); if (r) render(); };
   };
-  return header("Workforce", `Capacity is calculated from hours, approved leave and confirmed assignments`) + `<div class="grid g2 mb"><div class="card"><h2>Team utilisation by week</h2>${lineChart(cap.series, "utilization", "utilisation", { pct: true, band: [.6, .9] })}<p class="small">Shaded band = healthy utilisation (60–90%).</p><p class="small mute">${esc(cap.source)}</p></div>
+  return header("Workforce", `Capacity is calculated from hours, approved leave and confirmed assignments`) + teamFilter(tms) + `<div class="grid g2 mb"><div class="card"><h2>Team utilisation by week</h2>${lineChart(cap.series, "utilization", "utilisation", { pct: true, band: [.6, .9] })}<p class="small">Shaded band = healthy utilisation (60–90%).</p><p class="small mute">${esc(cap.source)}</p></div>
   <div class="card"><h2>Leave &amp; absences</h2>${leaves.slice(0, 8).map(l => `<div class="row spread small" style="margin:6px 0"><span><b>${esc(l.employee)}</b> ${l.start} → ${l.end} · <span class="pill ${l.status === "approved" ? "ok" : l.status === "pending" ? "warn" : "bad"}">${l.status}</span></span>${canP && l.status === "pending" ? `<span><button class="btn ok small" data-leave="${l.id}" data-ok="1">Approve</button> <button class="btn danger small" data-leave="${l.id}" data-ok="0">Reject</button></span>` : ""}</div>`).join("")}
   ${canP ? `<form id="leave-form" class="row mt"><select id="lv-emp">${emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select><input id="lv-s" type="date" required><input id="lv-e" type="date" required><input id="lv-r" placeholder="Reason"><button class="btn small">Request</button></form>` : ""}</div></div>
   <div class="card mb"><div class="row spread"><h2>Timesheets <span class="small mute">— week of ${ts.week_start}</span></h2><div class="row"><button class="btn ghost small" data-week="-1">← Prev</button><button class="btn ghost small" data-week="1">Next →</button><span class="pill plain">${num(ts.total_hours)}h logged</span></div></div>

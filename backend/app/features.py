@@ -50,10 +50,10 @@ FEATURES = [
      "points": ["Command bar for questions and workflow drafts", "Ctrl+K palette searching every record", "Provider-agnostic: template engine locally, Amazon Bedrock in AWS mode"]},
     {"key": "sso", "name": "Sign-in & accounts", "icon": "lock", "route": None, "perm": None, "status": "roadmap",
      "points": ["Email and password accounts in Amazon Cognito with verification codes", "Demo accounts stay available from the home page"]},
-    {"key": "workspaces", "name": "Multi-team workspaces", "icon": "network", "route": None, "perm": None, "status": "roadmap",
-     "points": ["Separate data scopes per business unit or client team"]},
-    {"key": "integrations", "name": "External integrations", "icon": "workflow", "route": None, "perm": None, "status": "roadmap",
-     "points": ["Accounting, HRIS, Git and ticketing connectors feeding the event bus"]},
+    {"key": "workspaces", "name": "Multi-team workspaces", "icon": "network", "route": "teams", "perm": "view.workforce", "status": "live",
+     "points": ["Business units and client teams that own people and projects", "Workspace filter on Projects and Workforce", "Per-team headcount, utilisation and contract value", "Assignments by Founder and Operations only, audited"]},
+    {"key": "integrations", "name": "External integrations", "icon": "workflow", "route": "integrations", "perm": "view.admin", "status": "live",
+     "points": ["Accounting, HRIS, Git and ticketing webhook connectors", "Per-connector token shown once, stored as a hash, rotatable and pausable", "Every event lands on the event bus and in the audit trail", "A paid-invoice event from accounting marks the matching invoice paid"]},
 ]
 
 AWS_SERVICES = [

@@ -24,7 +24,7 @@ Investor Readiness Center (verified / estimated / missing flags) · AI Incident 
 obligations, access reviews, retention dry run) · strategic objectives with live key results · policy acknowledgements ·
 invoice inbox (extraction → reviewed draft) · PKR/USD display toggle.
 UI: **AWS glass theme** — white canvas with soft orange/blue light, frosted-glass sidebar, tabs and status markers, blue glass cards, squid-ink (#232F3E) top bar with an orange smile accent, Manrope typeface, Lucide icons, unDraw illustrations on every page and official AWS architecture icons (credits in `frontend/assets/CREDITS.md`).
-Roadmap: single sign-on (Cognito), multi-team workspaces, external integrations (accounting, HRIS, Git, ticketing). Urdu/voice input is out of scope.
+Multi-team workspaces and inbound integration connectors (accounting, HRIS, Git, ticketing) are built. Urdu/voice input is out of scope.
 
 ## Run
 ```bash

@@ -30,7 +30,7 @@ ROLE_PERMS: dict[str, set[str]] = {
             "view.automation", "view.knowledge", "view.ai",
             "project.write", "task.write", "allocation.confirm", "ops.write", "workflow.write",
             "simulate", "ai.assist", "commitment.read", "knowledge.write",
-            "view.hr", "view.compliance", "compliance.write", "strategy.write"},
+            "view.hr", "view.compliance", "compliance.write", "strategy.write", "team.write"},
     "ai_lead": {"notes.write", "view.twin", "view.overview", "view.projects", "view.ai", "view.research", "view.knowledge",
                 "view.workforce", "view.crm",
                 "task.write", "ai.write", "compute.write", "ai.assist", "knowledge.write", "commitment.read"},

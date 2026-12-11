@@ -15,6 +15,7 @@ from .db import Base, engine, SessionLocal
 from .aws import set_request_token
 from .api import router
 from .api_extra import router as extra_router
+from .api_teams import router as teams_router
 from . import models as m
 
 log = logging.getLogger("aurelis")
@@ -52,6 +53,15 @@ def _add_missing_columns() -> None:
         with engine.begin() as c:
             c.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR(120)"))
             c.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email)"))
+    for table in ("employees", "projects"):
+        if "team_id" not in {c["name"] for c in sa_inspect(engine).get_columns(table)}:
+            with engine.begin() as c:
+                c.execute(text(f"ALTER TABLE {table} ADD COLUMN team_id INTEGER REFERENCES teams(id)"))
+    with SessionLocal() as db:  # databases created before teams existed get the default teams once
+        if db.scalar(select(m.Team).limit(1)) is None and db.scalar(select(m.User).limit(1)) is not None:
+            from .seed_extra import seed_teams
+            seed_teams(db)
+            db.commit()
 
 
 _ready = {"done": False}
@@ -73,6 +83,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="AURELIS", description="Intelligent operating system for AI companies")
     app.include_router(router)
     app.include_router(extra_router)
+    app.include_router(teams_router)
 
     @app.on_event("startup")
     def _startup():
