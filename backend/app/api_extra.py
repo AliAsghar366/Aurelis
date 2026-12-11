@@ -25,8 +25,8 @@ def _d(o, **extra):
     return to_dict(o, extra or None)
 
 
-def _get(db, model, id_):
-    o = db.get(model, id_)
+def _get(db, model, id_, lock=False):
+    o = db.get(model, id_, with_for_update=lock)
     if not o:
         raise HTTPException(404, f"{model.__name__} {id_} not found")
     return o
@@ -157,7 +157,7 @@ class TrainingPatch(BaseModel):
 
 @router.patch("/hr/training/{tid}")
 def update_training(tid: int, body: TrainingPatch, actor: Actor = Depends(require("people.write")), db: Session = Depends(get_db)):
-    x = _get(db, m.Training, tid)
+    x = _get(db, m.Training, tid, lock=True)
     if x.status == "completed":
         raise HTTPException(409, "Training already completed")
     x.status = body.status
@@ -235,7 +235,7 @@ class HrDecisionIn(BaseModel):
 @router.post("/hr/candidates/{cid}/decision", status_code=201)
 def candidate_decision(cid: int, body: HrDecisionIn, actor: Actor = Depends(require("people.write")), db: Session = Depends(get_db)):
     """Hiring and rejecting applicants are mandatory approval gates (blueprint section 11)."""
-    c = _get(db, m.Candidate, cid)
+    c = _get(db, m.Candidate, cid, lock=True)
     if c.stage in ("hired", "rejected"):
         raise HTTPException(409, f"Candidate already {c.stage}")
     if body.action == "hire" and c.stage != "offer":
@@ -303,7 +303,7 @@ def create_po(body: POIn, actor: Actor = Depends(require("ops.write")), db: Sess
 
 @router.post("/procurement/orders/{pid}/receive")
 def receive_po(pid: int, actor: Actor = Depends(require("ops.write")), db: Session = Depends(get_db)):
-    po = _get(db, m.PurchaseOrder, pid)
+    po = _get(db, m.PurchaseOrder, pid, lock=True)
     if po.status != "approved":
         raise HTTPException(409, f"Only approved orders can be received (status: {po.status})")
     it = db.get(m.InventoryItem, po.item_id)

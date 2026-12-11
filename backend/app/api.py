@@ -36,8 +36,8 @@ def to_dict(o, extra: Optional[dict] = None) -> dict:
     return d
 
 
-def get_or_404(db: Session, model, id_: int):
-    o = db.get(model, id_)
+def get_or_404(db: Session, model, id_: int, lock: bool = False):
+    o = db.get(model, id_, with_for_update=lock)
     if not o:
         raise HTTPException(404, f"{model.__name__} {id_} not found")
     return o
@@ -403,7 +403,7 @@ class DecisionIn(BaseModel):
 
 @router.post("/opportunities/{oid}/request-decision", status_code=201)
 def request_decision(oid: int, body: DecisionIn, actor: Actor = Depends(require("commitment.request")), db: Session = Depends(get_db)):
-    o = get_or_404(db, m.Opportunity, oid)
+    o = get_or_404(db, m.Opportunity, oid, lock=True)
     if not o.assessment:
         raise HTTPException(409, "Run the commitment check first so the decision carries evidence")
     if o.stage not in ("lead", "qualified", "review"):
@@ -571,7 +571,7 @@ class TaskPatch(BaseModel):
     assignee_id: Optional[int] = None
     priority: Optional[str] = Field(default=None, pattern="^(low|medium|high)$")
     due: Optional[date] = None
-    title: Optional[str] = None
+    title: Optional[str] = Field(default=None, min_length=2, max_length=200)
     est_hours: Optional[float] = Field(default=None, gt=0, le=2000)
 
 
@@ -592,6 +592,9 @@ def add_task(pid: int, body: TaskIn, actor: Actor = Depends(require("task.write"
 def patch_task(tid: int, body: TaskPatch, actor: Actor = Depends(require("task.write")), db: Session = Depends(get_db)):
     t = get_or_404(db, m.Task, tid)
     data = body.model_dump(exclude_unset=True)
+    for k in ("title", "priority", "est_hours", "status"):
+        if k in data and data[k] is None:
+            raise HTTPException(422, f"{k} cannot be empty")
     if "status" in data:
         if data["status"] not in TASK_STATUSES:
             raise HTTPException(422, f"status must be one of {TASK_STATUSES}")
@@ -716,7 +719,7 @@ class LeaveDecision(BaseModel):
 
 @router.post("/leaves/{lid}/decide")
 def decide_leave(lid: int, body: LeaveDecision, actor: Actor = Depends(require("people.write")), db: Session = Depends(get_db)):
-    l = get_or_404(db, m.Leave, lid)
+    l = get_or_404(db, m.Leave, lid, lock=True)
     if l.status != "pending":
         raise HTTPException(409, f"Leave already {l.status}")
     l.status = "approved" if body.approve else "rejected"
@@ -1159,7 +1162,7 @@ def internal_process(eid: int, x_aurelis_secret: Optional[str] = Header(default=
             secret = None
     if not secret or not x_aurelis_secret or not hmac.compare_digest(x_aurelis_secret, secret):
         raise HTTPException(403, "Forbidden")
-    ev = get_or_404(db, m.BusEvent, eid)
+    ev = get_or_404(db, m.BusEvent, eid, lock=True)  # a Lambda retry waits here and then sees handled=True
     did = process_event(db, ev)
     audit(db, "lambda", "event.processed", "event", ev.id, {"type": ev.type, "ran": did})
     db.commit()
@@ -1349,7 +1352,7 @@ def timesheets(week_start: Optional[date] = None, actor: Actor = Depends(require
 
 @router.post("/time-entries", status_code=201)
 def log_time(body: TimeIn, actor: Actor = Depends(require("task.write")), db: Session = Depends(get_db)):
-    get_or_404(db, m.Employee, body.employee_id)
+    get_or_404(db, m.Employee, body.employee_id, lock=True)  # serialises the daily-limit check per person
     get_or_404(db, m.Project, body.project_id)
     if body.day > today():
         raise HTTPException(422, "Time cannot be logged for a future day")

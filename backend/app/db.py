@@ -50,9 +50,9 @@ if DB_URL.startswith("sqlite"):
     def _fk_on(dbapi_conn, _):  # enforce foreign keys (blueprint: data integrity)
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
 elif DB_URL == "postgresql+psycopg://":  # RDS via Secrets Manager (Vercel)
-    engine = create_engine(DB_URL, creator=_rds_connect, pool_pre_ping=True, pool_size=3, max_overflow=4, pool_recycle=600)
+    engine = create_engine(DB_URL, creator=_rds_connect, pool_pre_ping=True, pool_size=3, max_overflow=4, pool_recycle=600, pool_timeout=8)
 else:
-    engine = create_engine(DB_URL, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_recycle=1800)
+    engine = create_engine(DB_URL, pool_pre_ping=True, pool_size=10, max_overflow=10, pool_recycle=1800, pool_timeout=8)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

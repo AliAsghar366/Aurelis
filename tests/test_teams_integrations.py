@@ -82,3 +82,10 @@ def test_demo_accounts_cannot_do_dangerous_things_when_signin_is_on(as_, monkeyp
     assert as_("founder", "GET", "/api/dashboard").status_code == 200  # reading and normal work stay available
     monkeypatch.delenv("AURELIS_COGNITO_CLIENT_ID")
     assert as_("founder", "POST", "/api/integrations", json={"kind": "git", "name": "GitHub"}).status_code == 201
+
+
+def test_task_patch_rejects_nulls_and_huge_ids(as_):
+    assert as_("ops", "PATCH", "/api/tasks/1", json={"title": None}).status_code == 422
+    assert as_("ops", "PATCH", "/api/tasks/1", json={"title": ""}).status_code == 422
+    assert as_("ops", "PATCH", "/api/tasks/1", json={"priority": None}).status_code == 422
+    assert as_("ops", "GET", "/api/projects/99999999999999999999").status_code in (404, 422)

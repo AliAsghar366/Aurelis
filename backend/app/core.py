@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Callable, Optional
 
 from fastapi import Depends, Header, HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from .db import get_db
@@ -122,6 +122,9 @@ def _hash(prev: str, payload: dict) -> str:
 
 def audit(db: Session, actor: str, action: str, entity: str = "", entity_id: Optional[int] = None,
           detail: Optional[dict] = None) -> m.AuditEvent:
+    if db.get_bind().dialect.name == "postgresql":
+        # one writer at a time extends the hash chain; released when this transaction ends
+        db.execute(text("SELECT pg_advisory_xact_lock(424243)"))
     last = db.scalars(select(m.AuditEvent).order_by(m.AuditEvent.id.desc()).limit(1)).first()
     prev = last.hash if last else "GENESIS"
     ts = datetime.utcnow().replace(microsecond=0)
@@ -264,7 +267,7 @@ def request_approval(db: Session, kind: str, title: str, summary: str, payload: 
 
 
 def decide_approval(db: Session, approval_id: int, approve: bool, note: str, actor: Actor) -> m.Approval:
-    ap = db.get(m.Approval, approval_id)
+    ap = db.get(m.Approval, approval_id, with_for_update=True)  # row lock: concurrent deciders queue up and see the result
     if not ap:
         raise HTTPException(404, "Approval not found")
     if ap.status != "pending":
