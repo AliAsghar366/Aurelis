@@ -91,7 +91,7 @@ PAGES.overview = async () => {
     ${kpi("Runway", runway, k.runway_months.source, k.runway_months.note)}
     ${kpi("Forecast accuracy", "n/a", "needs history", k.forecast_accuracy.note)}
   </div>
-  <div class="grid g32 mt"><div class="card"><div class="row spread"><h2>Startup Health Index</h2><span class="pill">${hi.score ?? "n/a"} / 100</span></div>
+  <div class="grid g32 mt"><div class="card"><div class="row spread"><h2>Startup Health Index</h2><div class="row"><span class="seg" role="group" aria-label="Bar style">${[["color", "Colour"], ["white", "White"]].map(([k, l]) => `<button data-bars="${k}" class="${(document.documentElement.dataset.bars || "color") === k ? "active" : ""}">${l}</button>`).join("")}</span><span class="pill">${hi.score ?? "n/a"} / 100</span></div></div>
     ${hbars(hi.components.map(c => ({ label: `${c.name} (weight ${c.weight})`, value: c.score ?? 0, max: 100, text: (c.score ?? "n/a") + " — " + c.basis, cls: c.score >= 70 ? "ok" : c.score >= 45 ? "warn" : "bad" })))}
     <p class="small mute">${esc(hi.note)}</p></div>
   <div class="card"><h2>Risks &amp; alerts</h2>${d.risks.length ? d.risks.map(r => `<div class="small" style="margin:6px 0"><span class="pill ${r.severity === "high" ? "bad" : r.severity === "medium" ? "warn" : ""}">${r.severity}</span> ${esc(r.text)}</div>`).join("") : emptyState("No open risks")}</div></div>
@@ -504,6 +504,8 @@ async function boot() {
   const hash = location.hash.replace("#", ""); if (PAGES[hash] && can((NAV.find(n => n[0] === hash) || [])[3])) state.route = hash; else if (!can((NAV.find(n => n[0] === state.route) || [])[3])) state.route = "overview";
   renderNav(); render();
 }
+(() => { const q = new URLSearchParams(location.search).get("bars"); if (q) localStorage.setItem("bars", q); document.documentElement.dataset.bars = localStorage.getItem("bars") || "color"; })();
+document.addEventListener("click", e => { const b = e.target.closest("button[data-bars]"); if (b) { localStorage.setItem("bars", b.dataset.bars); document.documentElement.dataset.bars = b.dataset.bars; $$("button[data-bars]").forEach(x => x.classList.toggle("active", x === b)); } });
 document.addEventListener("click", e => { const a = e.target.closest("nav a[data-route]"); if (a) go(a.dataset.route); });
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); } if (e.key === "Escape") closeModal(); if (e.key === "Enter" && e.target.matches("nav a")) go(e.target.dataset.route); });
 $("#persona-select").onchange = async e => { state.persona = e.target.value; localStorage.setItem("persona", state.persona); state.params = {}; await boot(); toast("Switched persona — permissions are enforced by the API", "ok"); };
