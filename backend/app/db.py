@@ -23,7 +23,9 @@ def _rds_connect():
     s = secret_json(os.environ["AURELIS_DB_SECRET_ARN"])
     return psycopg.connect(host=os.environ["AURELIS_DB_HOST"], port=int(os.environ.get("AURELIS_DB_PORT", "5432")),
                            dbname=os.environ.get("AURELIS_DB_NAME", "aurelis"), user=s["username"], password=s["password"],
-                           sslmode="require", connect_timeout=10)
+                           sslmode="require", connect_timeout=10,
+                           # serverless instances freeze while holding connections; the server closes idle ones so slots are not leaked
+                           options="-c idle_session_timeout=20000 -c idle_in_transaction_session_timeout=60000")
 
 
 def _db_url() -> str:

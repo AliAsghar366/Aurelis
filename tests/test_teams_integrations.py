@@ -99,3 +99,16 @@ def test_database_overload_answers_503_not_500(client, monkeypatch):
     monkeypatch.setattr(api, "get_setting", boom)
     r = client.get("/api/meta")
     assert r.status_code == 503 and r.headers["retry-after"] == "2"
+
+
+def test_rds_sessions_close_when_idle(monkeypatch):
+    import sys, types
+    from backend.app import db
+    seen = {}
+    fake = types.SimpleNamespace(connect=lambda **kw: seen.update(kw) or object())
+    monkeypatch.setitem(sys.modules, "psycopg", fake)
+    monkeypatch.setattr("backend.app.aws.secret_json", lambda arn: {"username": "u", "password": "p"})
+    monkeypatch.setenv("AURELIS_DB_SECRET_ARN", "arn:x")
+    monkeypatch.setenv("AURELIS_DB_HOST", "h")
+    db._rds_connect()
+    assert "idle_session_timeout" in seen["options"] and seen["sslmode"] == "require"

@@ -99,7 +99,11 @@ def create_app() -> FastAPI:
     async def _vercel_aws(request: Request, call_next):
         set_request_token(request.headers.get("x-vercel-oidc-token"))
         if os.environ.get("VERCEL") and not _ready["done"] and request.url.path.startswith("/api"):
-            await run_in_threadpool(init_db_once)
+            try:
+                await run_in_threadpool(init_db_once)
+            except Exception as exc:  # database full or unreachable: tell the client to retry instead of failing hard
+                log.warning("Database not ready: %s", type(exc).__name__)
+                return JSONResponse({"detail": "The server is busy. Please retry in a moment."}, status_code=503, headers={"Retry-After": "2"})
         resp = await call_next(request)
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
