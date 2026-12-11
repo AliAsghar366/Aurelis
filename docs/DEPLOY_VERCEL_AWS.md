@@ -17,7 +17,9 @@ The web app runs on **Vercel** (https://aurelis-rust.vercel.app). The CloudForma
 | Amazon CloudWatch | Dashboard of events, Lambda, DLQ and database; an alarm when an event fails. |
 | AWS Budgets | Email alert at 50 % of the monthly budget (if an email is given). |
 
-Amazon Cognito stays on the roadmap. Judges use the role switcher, so nobody needs an account.
+Amazon Cognito handles real sign-up and sign-in. The stack creates the user pool and app client.
+Set `AURELIS_COGNITO_CLIENT_ID` (stack output `CognitoClientId`) and `AURELIS_COGNITO_REGION` in Vercel, then redeploy.
+Members then verify their email with a code. The demo role switcher keeps working for the demo accounts.
 
 ## Connect
 1. Deploy the stack in `ap-southeast-2` (Sydney, the region the hackathon account uses). Pass the default VPC and two of its subnets:
