@@ -171,7 +171,9 @@ def aws_enabled() -> bool:
 def _publish_eventbridge(ev: m.BusEvent) -> bool:
     try:
         import boto3
-        client = boto3.client("events", region_name=os.environ.get("AWS_REGION", "us-east-1"))
+        from botocore.config import Config
+        client = boto3.client("events", region_name=os.environ.get("AWS_REGION", "us-east-1"),
+                              config=Config(connect_timeout=3, read_timeout=5, retries={"max_attempts": 2}))
         resp = client.put_events(Entries=[{
             "Source": "aurelis.app", "DetailType": ev.type,
             "Detail": json.dumps({"event_id": ev.id, **ev.detail}, default=str),

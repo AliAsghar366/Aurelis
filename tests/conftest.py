@@ -3,7 +3,7 @@ import tempfile
 import pytest
 
 _tmp = tempfile.mkdtemp()
-os.environ["AURELIS_DB_URL"] = f"sqlite:///{_tmp}/test.db"
+os.environ["AURELIS_DB_URL"] = os.environ.get("AURELIS_TEST_DB_URL") or f"sqlite:///{_tmp}/test.db"
 os.environ["AURELIS_TODAY"] = "2027-01-04"
 os.environ.pop("AURELIS_AWS_ENABLED", None)
 

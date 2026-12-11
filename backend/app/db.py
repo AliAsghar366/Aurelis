@@ -1,17 +1,40 @@
-"""Database setup (SQLite locally; swap AURELIS_DB_URL for PostgreSQL / Amazon RDS)."""
+"""Database setup: SQLite locally; PostgreSQL / Amazon RDS in the cloud.
+
+Configuration, first match wins:
+  AURELIS_DB_URL       full SQLAlchemy URL (e.g. postgresql+psycopg://user:pass@host:5432/aurelis)
+  AURELIS_DB_SECRET    JSON {"username", "password"} as stored by RDS in AWS Secrets Manager, combined with
+                       AURELIS_DB_HOST, AURELIS_DB_PORT (5432) and AURELIS_DB_NAME (aurelis); TLS is required
+  otherwise            sqlite:///./data/aurelis.db
+"""
+import json
 import os
+from urllib.parse import quote_plus
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
-DB_URL = os.environ.get("AURELIS_DB_URL", "sqlite:///./data/aurelis.db")
 
-_kwargs = {"connect_args": {"check_same_thread": False}} if DB_URL.startswith("sqlite") else {}
-engine = create_engine(DB_URL, **_kwargs)
+def _db_url() -> str:
+    if os.environ.get("AURELIS_DB_URL"):
+        return os.environ["AURELIS_DB_URL"]
+    if os.environ.get("AURELIS_DB_SECRET") and os.environ.get("AURELIS_DB_HOST"):
+        s = json.loads(os.environ["AURELIS_DB_SECRET"])
+        return (f"postgresql+psycopg://{quote_plus(s['username'])}:{quote_plus(s['password'])}"
+                f"@{os.environ['AURELIS_DB_HOST']}:{os.environ.get('AURELIS_DB_PORT', '5432')}"
+                f"/{os.environ.get('AURELIS_DB_NAME', 'aurelis')}?sslmode=require")
+    return "sqlite:///./data/aurelis.db"
+
+
+DB_URL = _db_url()
 
 if DB_URL.startswith("sqlite"):
+    engine = create_engine(DB_URL, connect_args={"check_same_thread": False})
+
     @event.listens_for(engine, "connect")
     def _fk_on(dbapi_conn, _):  # enforce foreign keys (blueprint: data integrity)
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
+else:
+    engine = create_engine(DB_URL, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_recycle=1800)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

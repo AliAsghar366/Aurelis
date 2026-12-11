@@ -66,7 +66,9 @@ def provider_name() -> str:
 
 def _bedrock_json(system: str, prompt: str) -> dict:
     import boto3
-    client = boto3.client("bedrock-runtime", region_name=os.environ.get("AWS_REGION", "us-east-1"))
+    from botocore.config import Config
+    client = boto3.client("bedrock-runtime", region_name=os.environ.get("AWS_REGION", "us-east-1"),
+                          config=Config(connect_timeout=5, read_timeout=30, retries={"max_attempts": 2}))
     resp = client.converse(modelId=os.environ["AURELIS_BEDROCK_MODEL"],
                            system=[{"text": system}],
                            messages=[{"role": "user", "content": [{"text": prompt}]}],

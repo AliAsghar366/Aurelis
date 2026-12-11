@@ -1,0 +1,248 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  AURELIS on AWS - Amazon ECS Express Mode (app on Fargate behind HTTPS), Amazon RDS PostgreSQL (private), Amazon Bedrock (AI drafts),
+  Amazon EventBridge + AWS Lambda (business events), Secrets Manager, CloudWatch Logs, budget alert.
+  Deployed by infra/aws/deploy.sh; removed by infra/aws/teardown.sh.
+
+Parameters:
+  ImageUri:
+    Type: String
+    Description: ECR image URI including tag (pushed by deploy.sh)
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Two or more default subnets in different Availability Zones (for the database)
+  VpcCidr:
+    Type: String
+    Default: 172.31.0.0/16
+  BedrockModelId:
+    Type: String
+    Default: us.amazon.nova-lite-v1:0
+    Description: Bedrock model or inference profile id. Leave empty to use the built-in template engine.
+  AlertEmail:
+    Type: String
+    Default: ''
+    Description: Optional email for the monthly budget alert
+  BudgetUsd:
+    Type: Number
+    Default: 10
+
+Conditions:
+  HasEmail: !Not [!Equals [!Ref AlertEmail, '']]
+
+Resources:
+  # ---------------------------------------------------------------- network security
+  DbSg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: AURELIS database - PostgreSQL from inside the VPC only (no public access)
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, CidrIp: !Ref VpcCidr}
+
+  # ---------------------------------------------------------------- database (private, encrypted)
+  DbSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: AURELIS database subnets
+      SubnetIds: !Ref SubnetIds
+  Db:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: postgres
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: aurelis
+      MasterUsername: aurelis
+      ManageMasterUserPassword: true   # password lives in Secrets Manager, never in this template
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DbSubnets
+      VPCSecurityGroups: [!Ref DbSg]
+      BackupRetentionPeriod: 0
+      DeleteAutomatedBackups: true
+      DeletionProtection: false
+      MultiAZ: false
+
+  InternalSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Shared secret for the Lambda -> AURELIS event callback
+      GenerateSecretString: {PasswordLength: 40, ExcludePunctuation: true}
+
+  # ---------------------------------------------------------------- event bus
+  EventBus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub aurelis-${AWS::StackName}
+
+  # ---------------------------------------------------------------- app: Amazon ECS Express Mode (Fargate + HTTPS load balancer)
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Ref AWS::StackName
+  InfrastructureRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices]
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy]
+      Policies:
+        - PolicyName: read-app-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!GetAtt Db.MasterUserSecret.SecretArn, !Ref InternalSecret]
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: sts:AssumeRole}]
+      Policies:
+        - PolicyName: aurelis-app
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource: '*'
+              - Effect: Allow
+                Action: events:PutEvents
+                Resource: !GetAtt EventBus.Arn
+  Service:
+    Type: AWS::ECS::ExpressGatewayService
+    Properties:
+      ServiceName: !Ref AWS::StackName
+      Cluster: !Ref Cluster
+      InfrastructureRoleArn: !GetAtt InfrastructureRole.Arn
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      Cpu: '512'
+      Memory: '1024'
+      HealthCheckPath: /api/meta
+      ScalingTarget: {MinTaskCount: 1, MaxTaskCount: 1}
+      PrimaryContainer:
+        Image: !Ref ImageUri
+        ContainerPort: 8080
+        Environment:
+          - {Name: AURELIS_AWS_ENABLED, Value: '1'}
+          - {Name: AWS_REGION, Value: !Ref AWS::Region}
+          - {Name: AURELIS_EVENT_BUS, Value: !Ref EventBus}
+          - {Name: AURELIS_BEDROCK_MODEL, Value: !Ref BedrockModelId}
+          - {Name: AURELIS_DB_HOST, Value: !GetAtt Db.Endpoint.Address}
+          - {Name: AURELIS_DB_NAME, Value: aurelis}
+        Secrets:
+          - {Name: AURELIS_DB_SECRET, ValueFrom: !GetAtt Db.MasterUserSecret.SecretArn}
+          - {Name: AURELIS_INTERNAL_SECRET, ValueFrom: !Ref InternalSecret}
+
+  # ---------------------------------------------------------------- Lambda behind the event bus
+  CapacityFnRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: read-callback-secret
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement: [{Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Ref InternalSecret}]
+  CapacityFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Processes AURELIS business events (e.g. approved leave -> capacity review) by calling the app back
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 30
+      MemorySize: 128
+      Role: !GetAtt CapacityFnRole.Arn
+      Environment:
+        Variables:
+          AURELIS_API_URL: !GetAtt Service.Endpoint
+          SECRET_ARN: !Ref InternalSecret
+      Code:
+        ZipFile: |
+          import json, os, time, urllib.error, urllib.request
+          import boto3
+          _secret = None
+          def _key():
+              global _secret
+              if _secret is None:
+                  _secret = boto3.client("secretsmanager").get_secret_value(SecretId=os.environ["SECRET_ARN"])["SecretString"]
+              return _secret
+          def handler(event, _ctx):
+              eid = event["detail"]["event_id"]
+              base = os.environ["AURELIS_API_URL"].rstrip("/")
+              base = base if base.startswith("http") else "https://" + base
+              url = f"{base}/api/internal/events/{eid}/process"
+              for attempt in range(5):  # the app commits the event right after publishing it
+                  req = urllib.request.Request(url, method="POST", headers={"X-Aurelis-Secret": _key()})
+                  try:
+                      with urllib.request.urlopen(req, timeout=8) as r:
+                          out = json.loads(r.read())
+                          print(json.dumps({"event_id": eid, "type": event.get("detail-type"), **out}))
+                          return out
+                  except urllib.error.HTTPError as e:
+                      if e.code != 404 or attempt == 4:
+                          raise
+                      time.sleep(1 + attempt)
+  CapacityFnLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${CapacityFn}
+      RetentionInDays: 7
+  EventsRule:
+    Type: AWS::Events::Rule
+    Properties:
+      EventBusName: !Ref EventBus
+      EventPattern: {source: [aurelis.app]}
+      Targets: [{Id: capacity, Arn: !GetAtt CapacityFn.Arn}]
+  EventsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref CapacityFn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt EventsRule.Arn
+
+  # ---------------------------------------------------------------- cost guard
+  Budget:
+    Type: AWS::Budgets::Budget
+    Condition: HasEmail
+    Properties:
+      Budget:
+        BudgetName: !Sub ${AWS::StackName}-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: !Ref BudgetUsd, Unit: USD}
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+        - Notification: {NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+
+Outputs:
+  AppUrl:
+    Value: !GetAtt Service.Endpoint
+  DatabaseEndpoint:
+    Value: !GetAtt Db.Endpoint.Address
+  EventBusName:
+    Value: !Ref EventBus
+  LambdaName:
+    Value: !Ref CapacityFn
