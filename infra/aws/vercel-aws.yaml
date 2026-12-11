@@ -128,7 +128,7 @@ Resources:
       DBSubnetGroupName: !Ref DbSubnets
       VPCSecurityGroups: [!Ref DbSecurityGroup]
       PubliclyAccessible: true
-      BackupRetentionPeriod: 0
+      BackupRetentionPeriod: 1
       MultiAZ: false
       AutoMinorVersionUpgrade: true
       DeletionProtection: false
