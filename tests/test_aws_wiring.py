@@ -111,3 +111,17 @@ def test_signup_rejects_founder_and_bad_input(client):
     assert client.post("/api/signup", json={**base, "email": "not-an-email", "role": "hr"}).status_code == 422
     assert client.post("/api/signup", json={**base, "name": "E", "role": "hr"}).status_code == 422
     assert len(client.get("/api/signup/roles").json()) == 7
+
+
+def test_bedrock_only_mode_keeps_events_in_process(as_, monkeypatch):
+    from backend.app import core
+    monkeypatch.setenv("AURELIS_AWS_ENABLED", "1")
+    monkeypatch.setenv("AURELIS_BEDROCK_MODEL", "apac.amazon.nova-lite-v1:0")
+    monkeypatch.delenv("AURELIS_EVENT_BUS", raising=False)
+    monkeypatch.setattr(core, "_publish_eventbridge", lambda ev: (_ for _ in ()).throw(AssertionError("EventBridge must not be called")))
+    meta = as_("founder", "GET", "/api/meta").json()
+    assert meta["ai_provider"].startswith("bedrock:apac.amazon.nova-lite")
+    status = {s["key"]: s["status"] for s in as_("founder", "GET", "/api/features").json()["aws"]}
+    assert status["machine-learning"] == "live" and status["eventbridge"] != "live" and status["s3"] != "live"
+    r = as_("ops", "POST", "/api/ai/command", json={"text": "How are we doing?"})
+    assert r.status_code == 200

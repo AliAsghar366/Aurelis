@@ -30,7 +30,7 @@ Parameters:
     Description: At least two subnets in different Availability Zones
   BedrockModelId:
     Type: String
-    Default: us.amazon.nova-lite-v1:0
+    Default: apac.amazon.nova-lite-v1:0
   AlertEmail:
     Type: String
     Default: ""

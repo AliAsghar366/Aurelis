@@ -168,6 +168,11 @@ def aws_enabled() -> bool:
     return os.environ.get("AURELIS_AWS_ENABLED") == "1"
 
 
+def eventbridge_enabled() -> bool:
+    """Events are published to Amazon EventBridge only when a bus is configured (other AWS services can be on without it)."""
+    return aws_enabled() and bool(os.environ.get("AURELIS_EVENT_BUS"))
+
+
 def _publish_eventbridge(ev: m.BusEvent) -> bool:
     try:
         from . import aws
@@ -197,10 +202,10 @@ def emit(db: Session, event_type: str, detail: dict, actor: str = "system") -> m
     db.add(ev)
     db.flush()
     audit(db, actor, f"event.{event_type}", "event", ev.id, ev.detail)
-    if aws_enabled() and _publish_eventbridge(ev):
-        ev.delivery = "eventbridge"  # Lambda will call back /api/internal/events/{id}/process
-        return ev
-    if aws_enabled():
+    if eventbridge_enabled():
+        if _publish_eventbridge(ev):
+            ev.delivery = "eventbridge"  # Lambda will call back /api/internal/events/{id}/process
+            return ev
         ev.delivery = "eventbridge_failed"  # fall back to inline so business logic never stalls
     process_event(db, ev)
     return ev
