@@ -77,7 +77,6 @@ class Opportunity(Base):
     owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     assessment: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     plan_draft: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
-    synthetic: Mapped[bool] = mapped_column(Boolean, default=True)
     created: Mapped[datetime] = mapped_column(DateTime, default=_now)
     customer: Mapped[Customer] = relationship()
 

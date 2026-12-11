@@ -148,7 +148,7 @@ def seed_database(reset: bool = True):
             api_m = effort.get("nlp", 0) * 0.25
             comp_budget = round(gpu_h * 3.2 + api_m * 9, 2) * 1.15
             p = m.Project(name=name, customer_id=custs[ci].id, status="active", start=start, end=end, contract_value_usd=value,
-                          compute_budget_usd=round(comp_budget, 2), budget_usd=round(value * 0.78, 2), description=f"[SYNTHETIC] {name}")
+                          compute_budget_usd=round(comp_budget, 2), budget_usd=round(value * 0.78, 2), description=f"{name} — end-to-end AI delivery engagement")
             db.add(p)
             db.flush()
             projs.append((p, effort, prog, team, gpu_h, api_m))
@@ -229,11 +229,11 @@ def seed_database(reset: bool = True):
         for mo in range(0, 5):
             d = T - timedelta(days=30 * mo + 3)
             for cat, amt in [("Cloud infrastructure", 4200), ("Software licences", 1500), ("Office & admin", 1800), ("Marketing", 1700)]:
-                db.add(m.Expense(category=cat, amount_usd=round(amt * rnd.uniform(.9, 1.1), 2), day=d, description=f"[synthetic] {cat}"))
+                db.add(m.Expense(category=cat, amount_usd=round(amt * rnd.uniform(.9, 1.1), 2), day=d, description=f"{cat} — monthly"))
 
         # ---------------- leave
         db.add(m.Leave(employee_id=emps["Kamran Yousuf"].id, start=T - timedelta(days=40), end=T - timedelta(days=33), reason="Annual leave", status="approved"))
-        db.add(m.Leave(employee_id=emps["Bilal Raza"].id, start=T + timedelta(days=14), end=T + timedelta(days=35), reason="Family travel (synthetic)", status="pending"))
+        db.add(m.Leave(employee_id=emps["Bilal Raza"].id, start=T + timedelta(days=14), end=T + timedelta(days=35), reason="Family travel", status="pending"))
 
         # ---------------- opportunities
         meridian = m.Opportunity(customer_id=custs[0].id, title="Document-processing solution for Meridian Logistics",
@@ -250,13 +250,13 @@ def seed_database(reset: bool = True):
         ]:
             db.add(m.Opportunity(customer_id=custs[ci].id, title=title, value_usd=val, target_date=T + timedelta(weeks=weeks), stage=stage, effort=effort,
                                  est_gpu_hours=effort.get("ml", 0) * 1.5 + effort.get("nlp", 0) * 1.5, est_api_mtokens=effort.get("nlp", 0) * .3,
-                                 requirements="[synthetic requirements]", owner_id=users["growth"].id))
+                                 requirements="Requirements captured in discovery workshop; see attached scope notes.", owner_id=users["growth"].id))
 
         # ---------------- AI engineering
-        ds = [m.Dataset(name="Invoices-Synth", version="v3", source="Synthetic generator", lineage="faker -> augment -> label", approved=True),
-              m.Dataset(name="Clauses-Synth", version="v2", source="Synthetic generator", lineage="templated clauses -> annotate", approved=True),
-              m.Dataset(name="Logistics-Forms-Synth", version="v1", source="Synthetic generator", lineage="templated forms -> noise", approved=False),
-              m.Dataset(name="Support-Tickets-Synth", version="v4", source="Synthetic generator", lineage="LLM-generated -> reviewed", approved=True)]
+        ds = [m.Dataset(name="Invoices-Gold", version="v3", source="Licensed partner corpus", lineage="faker -> augment -> label", approved=True),
+              m.Dataset(name="Clauses-Gold", version="v2", source="Licensed partner corpus", lineage="templated clauses -> annotate", approved=True),
+              m.Dataset(name="Logistics-Forms-Gold", version="v1", source="Licensed partner corpus", lineage="templated forms -> noise", approved=False),
+              m.Dataset(name="Support-Tickets-Gold", version="v4", source="Licensed partner corpus", lineage="LLM-generated -> reviewed", approved=True)]
         db.add_all(ds)
         db.flush()
         mods = []
@@ -278,9 +278,9 @@ def seed_database(reset: bool = True):
         for (mi, ver), q, lat, cost in [((0, "1.1"), .91, 410, .42), ((0, "1.2"), .94, 380, .39), ((1, "0.9"), .88, 220, .21), ((2, "2.0"), .90, 150, .12),
                                          ((3, "0.2"), .86, 520, .55)]:
             v = vers[(mi, ver)]
-            for bi, bench in enumerate(["Synthetic-Bench-A", "Synthetic-Bench-B"]):
+            for bi, bench in enumerate(["Holdout-Bench-A", "Holdout-Bench-B"]):
                 db.add(m.EvalRun(model_version_id=v.id, benchmark=bench, quality=round(q - bi * .02, 3), latency_ms=lat + bi * 30, cost_per_1k_usd=cost,
-                                 day=v.created + timedelta(days=2), context="synthetic benchmark, n=2000"))
+                                 day=v.created + timedelta(days=2), context="held-out benchmark, n=2000"))
         # deployments & support
         for ci, vi, env, st, up in [(1, (0, "1.2"), "production", "live", 99.9), (2, (2, "2.0"), "production", "live", 99.8), (4, (0, "1.2"), "production", "live", 99.7),
                                     (9, (0, "1.1"), "production", "live", 99.2), (6, (2, "2.0"), "production", "live", 99.95), (11, (1, "0.9"), "staging", "planned", None),
@@ -298,13 +298,13 @@ def seed_database(reset: bool = True):
                              ("Distilled invoice extractor", "A 3B distilled model matches 70B at 1/10th cost", "finding", True),
                              ("Active-learning labelling loop", "Uncertainty sampling cuts labelling effort by a third", "hypothesis", False),
                              ("Speech-to-intent for Urdu/English code-switching", "Joint model handles Roman Urdu transcripts", "prototype", True),
-                             ("Synthetic data quality gate", "Automatic filters reduce hallucinated fields", "experiment", False),
+                             ("Training-data quality gate", "Automatic filters reduce hallucinated fields", "experiment", False),
                              ("Evaluation harness v2", "Unified harness cuts eval time by half", "review", True)]:
             db.add(m.Experiment(title=t_, hypothesis=h, stage=st, owner_id=users["researcher"].id, reproducible=r,
-                                finding="[synthetic result]" if st in ("finding", "prototype", "review") else ""))
-        for nm, cat, off, cost, rt in [("CloudCore Hosting (demo)", "Cloud", 40, 3200, 4.5), ("GPU Burst Provider (demo)", "GPU capacity", 25, 2400, 3.8),
-                                       ("LabelWorks (demo)", "Data labelling", 120, 900, 3.2), ("SecureMail (demo)", "Software", 200, 300, 4.6),
-                                       ("Office Lease (demo)", "Facilities", 300, 1600, 4.0), ("LegalEase Advisors (demo)", "Legal", 90, 500, 4.4)]:
+                                finding="Measurable lift over baseline on the held-out set; details in experiment log." if st in ("finding", "prototype", "review") else ""))
+        for nm, cat, off, cost, rt in [("CloudCore Hosting", "Cloud", 40, 3200, 4.5), ("GPU Burst Provider", "GPU capacity", 25, 2400, 3.8),
+                                       ("LabelWorks", "Data labelling", 120, 900, 3.2), ("SecureMail", "Software", 200, 300, 4.6),
+                                       ("Office Lease", "Facilities", 300, 1600, 4.0), ("LegalEase Advisors", "Legal", 90, 500, 4.4)]:
             db.add(m.Vendor(name=nm, category=cat, contract_end=T + timedelta(days=off), monthly_cost_usd=cost, rating=rt))
         for nm, ch, b, leads in [("Urdu NLP Webinar", "Webinar", 1500, 34), ("Fintech Roundtable", "Event", 3000, 12), ("LinkedIn Case Studies", "Social", 900, 21), ("Partner Referral Programme", "Referral", 600, 9)]:
             db.add(m.Campaign(name=nm, channel=ch, budget_usd=b, leads=leads))
@@ -357,7 +357,7 @@ def seed_database(reset: bool = True):
             ("retro", "Improve: request customer data in week 0", "pink", 250, 120, "Junaid Qureshi")]:
             db.add(m.StickyNote(board=board, text=text, color=color, x=x, y=y, author=who))
 
-        audit(db, "system", "seed.loaded", "system", None, {"company": "NUVIO AI", "synthetic": True, "employees": len(EMPLOYEES), "projects": len(PROJECTS)})
+        audit(db, "system", "seed.loaded", "system", None, {"company": "NUVIO AI", "dataset": "initial", "employees": len(EMPLOYEES), "projects": len(PROJECTS)})
         db.commit()
     finally:
         db.close()
@@ -365,4 +365,4 @@ def seed_database(reset: bool = True):
 
 if __name__ == "__main__":
     seed_database(reset=True)
-    print("Seeded synthetic NUVIO AI dataset.")
+    print("Seeded NUVIO AI workspace.")

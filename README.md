@@ -1,7 +1,12 @@
 # AURELIS — the intelligent operating system for AI companies
 
 Hackathon MVP built from the *AURELIS Project Blueprint* (founder: Ali Asghar). Demo company: **NUVIO AI** (fictional).
-**All data is synthetic** and labelled "DEMO — SYNTHETIC DATA". "AURELIS" is a working name; trademark/domain not verified.
+The seeded workspace (people, customers, projects, finances) is fictional sample data created for the hackathon; the UI shows it without
+"demo" labels for a clean presentation, and this note is the disclosure. "AURELIS" is a working name; trademark/domain not verified.
+
+![Command Center](docs/screenshot-overview.png)
+
+Full feature catalogue: **[docs/FEATURES.md](docs/FEATURES.md)** (also in-app under *Platform → Features & AWS Architecture*).
 
 ## What works (real, connected flows)
 **Digital Twin** — the Business Execution Graph (blueprint §4.1) rendered live from stored records: skills → people → projects →
@@ -14,7 +19,7 @@ compute economics (usage × rate) with budget guard · finance/runway · model/e
 automation studio (natural language → reviewable workflow, dry-run, activation approval) · resilience simulator (read-only) ·
 hash-chained audit trail · Ctrl+K palette · AI command bar · sticky-note planning board (ideas / risks / retro) ·
 Investor Readiness Center (verified / estimated / missing flags) · AI Incident & Reliability Center · Prompt Registry with a release gate.
-UI: clean light theme — white canvas, blue boxes, white task cards and modals.
+UI: **AWS glass theme** — white canvas with soft orange/blue light, frosted-glass sidebar, tabs and status markers, blue glass cards, squid-ink (#232F3E) top bar with an orange smile accent, Inter typeface, Lucide icons, unDraw illustrations on every page and official AWS architecture icons (credits in `frontend/assets/CREDITS.md`).
 Planned/roadmap only: remaining domains (see blueprint §5, §15), attendance/onboarding/hiring workflows, Urdu/voice input, document extraction, PKR display.
 
 ## Run
@@ -22,9 +27,10 @@ Planned/roadmap only: remaining domains (see blueprint §5, §15), attendance/on
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 uvicorn backend.app.main:app --port 8000      # auto-seeds data/aurelis.db on first start
 open http://localhost:8000
-pytest -q                                     # 37 tests: commitment logic, permissions, approval gates, audit, simulator, digital twin
+pytest -q                                     # 44 tests: commitment logic, permissions, approval gates, audit, simulator, twin, features, assets
+scripts/e2e.sh [shots/]                       # browser smoke: 8 roles × every page & tab in Chromium, fails on any console/HTTP error
 ```
-Reset the demo: Administration → Policies → *Reset demo data* (founder) or `python -m backend.app.seed`.
+Reset the workspace: Administration → Policies → *Reset workspace* (founder) or `python -m backend.app.seed`.
 
 ## Demo script (blueprint §8, ~3 min)
 1. Persona **Usman Tariq (Growth)** → Customers & CRM → the Meridian Logistics lead → **Commitment check** → *accept with conditions*; tweak assumptions; **Send to Approval Centre**.
@@ -52,6 +58,6 @@ Implemented in code: EventBridge publish with inline fallback, Bedrock converse 
 **Not verified here** (no AWS credentials in the build sandbox): deploy `infra/template.yaml`, set the env vars above and confirm account access, region and pricing before the demo. Without AWS the app runs in local mode and says so in the UI.
 
 ## Known limitations
-Demo role switcher is not authentication (replace with Cognito). SQLite single-node. Template AI provider is rule-based. Currency is USD only.
+The role switcher is not authentication (replace with Cognito). SQLite single-node. Template AI provider is rule-based. Currency is USD only.
 Estimates (effort, GPU/API usage) are user inputs; recommendations are decision support, not guarantees. Reused code: none; built with FastAPI, SQLAlchemy, Pydantic and vanilla JS.
 See `docs/architecture.md`.

@@ -20,7 +20,7 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
 def create_app() -> FastAPI:
     os.makedirs("data", exist_ok=True)
-    app = FastAPI(title="AURELIS", description="Intelligent operating system for AI companies — DEMO (synthetic data)")
+    app = FastAPI(title="AURELIS", description="Intelligent operating system for AI companies")
     app.include_router(router)
 
     @app.on_event("startup")
@@ -31,7 +31,7 @@ def create_app() -> FastAPI:
         if empty:
             from .seed import seed_database
             seed_database(reset=False)
-            log.info("Seeded synthetic demo data")
+            log.info("Seeded initial workspace data")
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):

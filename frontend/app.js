@@ -18,7 +18,7 @@ function toast(msg, kind = "") { const t = document.createElement("div"); t.clas
 async function act(fn, ok) { try { const r = await fn(); if (ok) toast(ok, "ok"); await refreshBadge(); return r; } catch (e) { toast(e.message, "err"); return null; } }
 const loading = () => `<div class="empty"><span class="spin"></span>Loading…</div>`;
 const err = e => `<div class="empty">${e.status === 403 ? "🔒 Your role doesn't have access to this area." : "Couldn't load: " + esc(e.message)}</div>`;
-const synth = '<span class="tag-synth">synthetic</span>';
+const emptyState = (msg, img = "no-data") => `<div class="empty"><img src="/static/assets/illustrations/${img}.svg" alt="" loading="lazy">${msg}</div>`;
 
 /* ---------- charts (inline SVG, rendered from API data) ---------- */
 function barChart(rows, keys, colors, opts = {}) {
@@ -42,18 +42,24 @@ const healthDot = h => `<span class="dot ${h}"></span>${h}`;
 
 /* ---------- navigation ---------- */
 const NAV = [
-  ["§Command"], ["overview", "Founder Command Center", "◈", "view.overview"], ["twin", "Digital Twin", "◎", "view.twin"], ["approvals", "Approval Centre", "✔", null],
-  ["bi", "Business Intelligence", "▤", "view.bi"], ["§Delivery"], ["projects", "Projects & Tasks", "☷", "view.projects"],
-  ["workforce", "Workforce", "☺", "view.workforce"], ["ops", "Operations & Vendors", "⛟", "view.ops"], ["§AI"], ["ai", "AI Engineering", "⚙", "view.ai"], ["research", "Research Lab", "✦", "view.research"],
-  ["§Business"], ["crm", "Customers & CRM", "☎", "view.crm"], ["finance", "Finance", "$", "view.finance"],
-  ["growth", "Growth & Marketing", "↗", "view.growth"], ["§Intelligence & governance"], ["automation", "Automation Studio", "↯", "view.automation"],
-  ["strategy", "Knowledge & Strategy", "✎", "view.knowledge"], ["admin", "Administration & Governance", "⚖", "view.admin"]];
+  ["§Command"], ["overview", "Founder Command Center", "layout-dashboard", "view.overview"], ["twin", "Digital Twin", "network", "view.twin"], ["approvals", "Approval Centre", "badge-check", null],
+  ["bi", "Business Intelligence", "chart-column", "view.bi"], ["§Delivery"], ["projects", "Projects & Tasks", "kanban", "view.projects"],
+  ["workforce", "Workforce", "users", "view.workforce"], ["ops", "Operations & Vendors", "truck", "view.ops"], ["§AI"], ["ai", "AI Engineering", "cpu", "view.ai"], ["research", "Research Lab", "flask-conical", "view.research"],
+  ["§Business"], ["crm", "Customers & CRM", "handshake", "view.crm"], ["finance", "Finance", "wallet", "view.finance"],
+  ["growth", "Growth & Marketing", "trending-up", "view.growth"], ["§Intelligence & governance"], ["automation", "Automation Studio", "workflow", "view.automation"],
+  ["strategy", "Knowledge & Strategy", "lightbulb", "view.knowledge"], ["admin", "Administration & Governance", "shield-check", "view.admin"],
+  ["§Platform"], ["features", "Features & AWS Architecture", "layers", null]];
+/* per-page hero: [illustration, eyebrow] — illustrations from unDraw (open licence), recoloured AWS orange */
+const HERO = { overview: ["dashboard", "Command"], twin: ["connected-world", "Digital twin"], approvals: ["approve", "Governance"], bi: ["data-trends", "Intelligence"],
+  projects: ["completed-tasks", "Delivery"], projectDetail: ["process", "Delivery"], workforce: ["engineering-team", "People"], ops: ["deliveries", "Operations"], ai: ["artificial-intelligence", "AI engineering"],
+  research: ["ai-research-assistant", "Research"], crm: ["business-deal", "Customers"], finance: ["financial-data", "Finance"], growth: ["growth-analytics", "Growth"],
+  automation: ["process", "Automation"], strategy: ["forming-ideas", "Strategy"], admin: ["security-on", "Governance"], features: ["launching", "Platform"] };
 const can = p => !p || state.me.permissions.includes("*") || state.me.permissions.includes(p);
 
 function renderNav() {
   const vis = NAV.filter(n => n[0].startsWith("§") || can(n[3]));
   const items = vis.filter((n, i) => !n[0].startsWith("§") || (vis[i + 1] && !vis[i + 1][0].startsWith("§")));
-  $("#nav").innerHTML = items.map(n => n[0].startsWith("§") ? `<div class="sect">${esc(n[0].slice(1))}</div>` : `<a role="link" tabindex="0" data-route="${n[0]}" class="${state.route === n[0] ? "active" : ""}"><span class="ic">${n[2]}</span>${esc(n[1])}${n[0] === "approvals" && state.me.pending_approvals ? `<span class="pill badge">${state.me.pending_approvals}</span>` : ""}</a>`).join("");
+  $("#nav").innerHTML = items.map(n => n[0].startsWith("§") ? `<div class="sect">${esc(n[0].slice(1))}</div>` : `<a role="link" tabindex="0" data-route="${n[0]}" class="${state.route === n[0] ? "active" : ""}">${icon(n[2], 17)}${esc(n[1])}${n[0] === "approvals" && state.me.pending_approvals ? `<span class="pill badge">${state.me.pending_approvals}</span>` : ""}</a>`).join("");
 }
 async function refreshBadge() { try { state.me = await get("/me"); $("#approvals-count").textContent = state.me.pending_approvals; renderNav(); } catch (e) { /* ignore */ } }
 function go(route, params = {}) { clearInterval(state.timer); state.route = route; state.params = params; location.hash = route; renderNav(); $("#sidebar").classList.remove("open"); render(); window.scrollTo(0, 0); }
@@ -63,7 +69,8 @@ async function render() {
   try { main.innerHTML = await page(); const after = page.after; if (after) after(); bind(); } catch (e) { main.innerHTML = err(e); }
 }
 function bind() { $$("[data-go]").forEach(el => el.onclick = () => go(el.dataset.go, el.dataset.id ? { id: +el.dataset.id } : {})); }
-const header = (t, s) => `<h1>${esc(t)}</h1><p class="sub">${s || ""}</p>`;
+const header = (t, s, actions = "") => { const [img, eyebrow] = HERO[state.route] || ["dashboard", "AURELIS"]; const nav = NAV.find(n => n[0] === state.route);
+  return `<section class="hero"><div><div class="eyebrow">${icon(nav ? nav[2] : "sparkles", 14)}${esc(eyebrow)}</div><h1>${esc(t)}</h1><p class="sub">${s || ""}</p>${actions ? `<div class="row actions">${actions}</div>` : ""}</div><img src="/static/assets/illustrations/${img}.svg" alt="" loading="lazy"></section>`; };
 const tabsHtml = (tabs, cur) => `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}" class="${cur === k ? "active" : ""}">${esc(l)}</button>`).join("")}</div>`;
 function wireTabs(key) { $$("[data-tab]").forEach(b => b.onclick = () => { state.params[key] = b.dataset.tab; render(); }); }
 
@@ -73,7 +80,7 @@ PAGES.overview = async () => {
   const d = await get("/dashboard"); const k = d.kpis, rr = d.run_rate, hi = d.health_index;
   const kpi = (l, v, src, note) => `<div class="card kpi" title="Source: ${esc(src)}"><div class="l">${l}</div><div class="v">${v}</div><div class="n">${esc(note || src)}</div></div>`;
   const runway = k.runway_months.value ? num(k.runway_months.value) + " mo" : "Not burning";
-  return header("Founder Command Center", `One connected picture of NUVIO AI ${synth} — every figure is computed from stored records; hover a card for its source.`) + (can("view.twin") ? `<div class="row mb" style="margin-top:-8px"><button class="btn" data-go="twin">◎ Open the digital twin</button><button class="btn ghost" data-go="approvals">Review approvals</button></div>` : "") + `
+  return header("Founder Command Center", `One connected picture of NUVIO AI — every figure is computed from stored records; hover a card for its source.`, (can("view.twin") ? `<button class="btn" data-go="twin">${icon("network", 16)} Open the digital twin</button>` : "") + `<button class="btn ghost" data-go="approvals">${icon("badge-check", 16)} Review approvals</button><button class="btn ghost" data-go="features">${icon("layers", 16)} Feature tour</button>`) + `
   <div class="grid g4">
     ${kpi("Open pipeline", usd(k.pipeline_open_usd.value), k.pipeline_open_usd.source, "Weighted: " + usd(k.pipeline_weighted_usd.value))}
     ${kpi("Active projects", k.active_projects.value, k.active_projects.source, d.projects.filter(p => p.health !== "green").length + " need attention")}
@@ -87,7 +94,7 @@ PAGES.overview = async () => {
   <div class="grid g32 mt"><div class="card"><div class="row spread"><h2>Startup Health Index</h2><span class="pill">${hi.score ?? "n/a"} / 100</span></div>
     ${hbars(hi.components.map(c => ({ label: `${c.name} (weight ${c.weight})`, value: c.score ?? 0, max: 100, text: (c.score ?? "n/a") + " — " + c.basis, cls: c.score >= 70 ? "ok" : c.score >= 45 ? "warn" : "bad" })))}
     <p class="small mute">${esc(hi.note)}</p></div>
-  <div class="card"><h2>Risks &amp; alerts</h2>${d.risks.length ? d.risks.map(r => `<div class="small" style="margin:6px 0"><span class="pill ${r.severity === "high" ? "bad" : r.severity === "medium" ? "warn" : ""}">${r.severity}</span> ${esc(r.text)}</div>`).join("") : `<div class="empty">No open risks</div>`}</div></div>
+  <div class="card"><h2>Risks &amp; alerts</h2>${d.risks.length ? d.risks.map(r => `<div class="small" style="margin:6px 0"><span class="pill ${r.severity === "high" ? "bad" : r.severity === "medium" ? "warn" : ""}">${r.severity}</span> ${esc(r.text)}</div>`).join("") : emptyState("No open risks")}</div></div>
   <div class="grid g2 mt"><div class="card"><h2>Project health</h2><div class="tbl-wrap"><table><tr><th>Project</th><th>Customer</th><th>Health</th><th>Progress</th><th>Ends</th></tr>
     ${d.projects.map(p => `<tr class="click" data-go="projects" data-id="${p.id}" title="${esc(p.reasons.join("; "))}"><td>${esc(p.name)}</td><td>${esc(p.customer)}</td><td class="${p.health}">${healthDot(p.health)}</td><td style="min-width:90px"><div class="bar"><i style="width:${p.progress_pct}%"></i></div></td><td>${p.end}</td></tr>`).join("")}</table></div></div>
   <div class="grid"><div class="card"><h2>Run-rate (per month)</h2>${hbars([{ label: "Revenue", value: rr.monthly_revenue_usd, max: Math.max(rr.monthly_revenue_usd, rr.monthly_costs_usd), text: usd(rr.monthly_revenue_usd), cls: "ok" }, { label: "Payroll", value: rr.monthly_labor_usd, max: Math.max(rr.monthly_revenue_usd, rr.monthly_costs_usd), text: usd(rr.monthly_labor_usd) }, { label: "Compute", value: rr.monthly_compute_usd, max: Math.max(rr.monthly_revenue_usd, rr.monthly_costs_usd), text: usd(rr.monthly_compute_usd) }, { label: "Other", value: rr.monthly_other_usd, max: Math.max(rr.monthly_revenue_usd, rr.monthly_costs_usd), text: usd(rr.monthly_other_usd) }])}
@@ -104,7 +111,7 @@ PAGES.approvals = async () => {
       <p class="small">${esc(a.summary)}</p><details><summary class="small mute">Evidence &amp; proof (trigger · inputs · rationale · rule)</summary><div class="proof">${esc(JSON.stringify(a.evidence, null, 2))}</div></details>
       <p class="small mute">Requested by ${esc(a.requested_by)} · needs role: ${esc(a.required_role)}${a.decided_by ? ` · decided by ${esc(a.decided_by)} — “${esc(a.decision_note)}”` : ""}</p>
       ${a.result ? `<div class="proof">${esc(JSON.stringify(a.result))}</div>` : ""}
-      ${a.can_decide ? `<div class="row mt"><input id="note-${a.id}" placeholder="Decision note (optional)" style="flex:1"><button class="btn ok small" data-decide="1" data-id="${a.id}">Approve</button><button class="btn danger small" data-decide="0" data-id="${a.id}">Reject</button></div>` : (a.status === "pending" ? `<p class="small mute">Your role (${esc(state.me.role)}) can't decide this approval — switch persona to ${esc(a.required_role)}.</p>` : "")}</div>`).join("") : `<div class="empty">Nothing here. High-impact actions will appear when requested.</div>`);
+      ${a.can_decide ? `<div class="row mt"><input id="note-${a.id}" placeholder="Decision note (optional)" style="flex:1"><button class="btn ok small" data-decide="1" data-id="${a.id}">Approve</button><button class="btn danger small" data-decide="0" data-id="${a.id}">Reject</button></div>` : (a.status === "pending" ? `<p class="small mute">Your role (${esc(state.me.role)}) can't decide this approval — switch persona to ${esc(a.required_role)}.</p>` : "")}</div>`).join("") : emptyState("Nothing here. High-impact actions will appear when requested.", "approve"));
 };
 
 /* ---------- BI ---------- */
@@ -122,7 +129,7 @@ PAGES.bi = async () => {
 PAGES.projects = async () => {
   if (state.params.id) return projectDetail(state.params.id);
   const ps = await get("/projects");
-  return header("Projects & Tasks", `${ps.length} projects ${synth}`) + `<div class="card"><div class="tbl-wrap"><table><tr><th>Project</th><th>Customer</th><th>Status</th><th>Health</th><th>Progress</th><th>Window</th><th>Contract</th></tr>
+  return header("Projects & Tasks", `${ps.length} projects`) + `<div class="card"><div class="tbl-wrap"><table><tr><th>Project</th><th>Customer</th><th>Status</th><th>Health</th><th>Progress</th><th>Window</th><th>Contract</th></tr>
   ${ps.map(p => `<tr class="click" data-go="projects" data-id="${p.id}"><td><b>${esc(p.name)}</b></td><td>${esc(p.customer)}</td><td>${p.status}</td><td class="${p.health}">${healthDot(p.health)}</td><td style="min-width:90px"><div class="bar"><i style="width:${p.progress_pct}%"></i></div></td><td>${p.start} → ${p.end}</td><td>${usd(p.contract_value_usd)}</td></tr>`).join("")}</table></div></div>`;
 };
 async function projectDetail(id) {
@@ -165,7 +172,7 @@ PAGES.workforce = async () => {
     $$("[data-leave]").forEach(b => b.onclick = async () => { const ok = b.dataset.ok === "1"; const r = await act(() => post(`/leaves/${b.dataset.leave}/decide`, { approve: ok }), ok ? "Leave approved — absence event emitted; capacity review created for operations" : "Leave rejected"); if (r) render(); });
     const f = $("#leave-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/leaves", { employee_id: +$("#lv-emp").value, start: $("#lv-s").value, end: $("#lv-e").value, reason: $("#lv-r").value }), "Leave request recorded"); if (r) render(); };
   };
-  return header("Workforce", `Capacity is calculated from hours, approved leave and confirmed assignments ${synth}`) + `<div class="grid g2 mb"><div class="card"><h2>Team utilisation by week</h2>${lineChart(cap.series, "utilization", "utilisation")}<p class="small mute">${esc(cap.source)}</p></div>
+  return header("Workforce", `Capacity is calculated from hours, approved leave and confirmed assignments`) + `<div class="grid g2 mb"><div class="card"><h2>Team utilisation by week</h2>${lineChart(cap.series, "utilization", "utilisation")}<p class="small mute">${esc(cap.source)}</p></div>
   <div class="card"><h2>Leave &amp; absences</h2>${leaves.slice(0, 8).map(l => `<div class="row spread small" style="margin:6px 0"><span><b>${esc(l.employee)}</b> ${l.start} → ${l.end} · <span class="pill ${l.status === "approved" ? "ok" : l.status === "pending" ? "warn" : "bad"}">${l.status}</span></span>${canP && l.status === "pending" ? `<span><button class="btn ok small" data-leave="${l.id}" data-ok="1">Approve</button> <button class="btn danger small" data-leave="${l.id}" data-ok="0">Reject</button></span>` : ""}</div>`).join("")}
   ${canP ? `<form id="leave-form" class="row mt"><select id="lv-emp">${emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select><input id="lv-s" type="date" required><input id="lv-e" type="date" required><input id="lv-r" placeholder="Reason"><button class="btn small">Request</button></form>` : ""}</div></div>
   <div class="card"><h2>People directory</h2><div class="tbl-wrap"><table><tr><th>Name</th><th>Role</th><th>Department</th><th>Skills</th><th>Util. 4w</th></tr>${emps.map(e => `<tr><td><b>${esc(e.name)}</b></td><td>${esc(e.title)}</td><td>${esc(e.department)}</td><td>${Object.entries(e.skills || {}).map(([k, v]) => `<span class="pill">${k} ${v}</span>`).join(" ")}</td><td class="${e.utilization_4w > 1 ? "red" : e.utilization_4w > .9 ? "amber" : "green"}">${pct(e.utilization_4w)}</td></tr>`).join("")}</table></div></div>`;
@@ -191,20 +198,20 @@ PAGES.ai = async () => {
     <h3 class="mt">Rates (configured)</h3><div class="small">${c.rates.map(r => `${esc(r.resource)}: $${r.rate_usd}/${esc(r.unit)}`).join(" · ")}</div>
     ${can("compute.write") ? `<form id="buy-form" class="row mt"><select id="by-res">${c.rates.map(r => `<option>${r.resource}</option>`).join("")}</select><input id="by-q" type="number" min="1" placeholder="qty" required style="width:80px"><input id="by-p" type="number" placeholder="project id" style="width:100px"><input id="by-n" placeholder="note"><button class="btn small">Request purchase</button></form>
     <form id="use-form" class="row mt"><select id="us-res">${c.rates.map(r => `<option>${r.resource}</option>`).join("")}</select><input id="us-q" type="number" min="0.1" step="0.1" required placeholder="qty" style="width:80px"><input id="us-p" type="number" placeholder="project id" style="width:100px"><button class="btn ghost small">Record usage</button></form>` : ""}</div></div>`;
-  return header("AI Engineering", `Model portfolio, evaluation, deployments and compute economics ${synth}`) + tabsHtml([["models", "Models & evals"], ["deploy", "Deployments & SLA"], ["datasets", "Datasets"], ["compute", "Compute economics"], ["rel", "Incidents & prompts"]], tab) + body;
+  return header("AI Engineering", `Model portfolio, evaluation, deployments and compute economics`) + tabsHtml([["models", "Models & evals"], ["deploy", "Deployments & SLA"], ["datasets", "Datasets"], ["compute", "Compute economics"], ["rel", "Incidents & prompts"]], tab) + body;
 };
 
 /* ---------- Research ---------- */
 PAGES.research = async () => {
   const r = await get("/research");
   PAGES.research.after = () => $$("[data-adv]").forEach(b => b.onclick = async () => { const x = await act(() => post(`/research/${b.dataset.adv}/advance`), "Advanced"); if (x) render(); });
-  return header("Research Lab", `Research-to-product pipeline — reproducibility evidence is required before review/handoff ${synth}`) + `<div class="grid" style="grid-template-columns:repeat(6,minmax(150px,1fr));overflow:auto">${r.stages.map(s => `<div class="col"><h4>${s}</h4>${r.experiments.filter(e => e.stage === s).map(e => `<div class="task"><div class="t">${esc(e.title)}</div><div class="small mute">${esc(e.hypothesis)}</div><div class="meta"><span>${e.reproducible ? "✔ reproducible" : "⚠ not reproducible"}</span></div>${can("research.write") && s !== "handoff" ? `<button class="btn ghost small mt" data-adv="${e.id}">Advance →</button>` : ""}</div>`).join("")}</div>`).join("")}</div>`;
+  return header("Research Lab", `Research-to-product pipeline — reproducibility evidence is required before review/handoff`) + `<div class="grid" style="grid-template-columns:repeat(6,minmax(150px,1fr));overflow:auto">${r.stages.map(s => `<div class="col"><h4>${s}</h4>${r.experiments.filter(e => e.stage === s).map(e => `<div class="task"><div class="t">${esc(e.title)}</div><div class="small mute">${esc(e.hypothesis)}</div><div class="meta"><span>${e.reproducible ? "✔ reproducible" : "⚠ not reproducible"}</span></div>${can("research.write") && s !== "handoff" ? `<button class="btn ghost small mt" data-adv="${e.id}">Advance →</button>` : ""}</div>`).join("")}</div>`).join("")}</div>`;
 };
 
 /* ---------- Ops & vendors ---------- */
 PAGES.ops = async () => {
   const o = await get("/ops");
-  return header("Operations & Vendors", `Vendor contracts and operational checklist ${synth}`) + `<div class="grid g32"><div class="card"><h2>Vendors</h2><table><tr><th>Vendor</th><th>Category</th><th>Monthly</th><th>Rating</th><th>Contract ends</th></tr>${o.vendors.map(v => `<tr><td>${esc(v.name)}</td><td>${esc(v.category)}</td><td>${usd(v.monthly_cost_usd)}</td><td>${v.rating}</td><td>${v.contract_end} ${v.flag ? `<span class="pill warn">${v.flag.replace("_", " ")}</span>` : ""} <span class="mute small">(${v.days_to_renewal}d)</span></td></tr>`).join("")}</table></div>
+  return header("Operations & Vendors", `Vendor contracts and operational checklist`) + `<div class="grid g32"><div class="card"><h2>Vendors</h2><table><tr><th>Vendor</th><th>Category</th><th>Monthly</th><th>Rating</th><th>Contract ends</th></tr>${o.vendors.map(v => `<tr><td>${esc(v.name)}</td><td>${esc(v.category)}</td><td>${usd(v.monthly_cost_usd)}</td><td>${v.rating}</td><td>${v.contract_end} ${v.flag ? `<span class="pill warn">${v.flag.replace("_", " ")}</span>` : ""} <span class="mute small">(${v.days_to_renewal}d)</span></td></tr>`).join("")}</table></div>
   <div class="card"><h2>Operational checklist</h2>${o.checklist.map(c => `<div style="margin:8px 0">${c.done ? "☑" : "☐"} ${esc(c.item)}</div>`).join("")}</div></div>`;
 };
 
@@ -222,7 +229,7 @@ PAGES.crm = async () => {
   };
   const form = can("crm.write") ? `<div class="card mb"><h2>New opportunity</h2><form id="opp-form" class="grid g3"><select id="op-c">${custs.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><input id="op-t" required minlength="3" placeholder="Title"><input id="op-v" type="number" min="1" required placeholder="Expected value (USD)">
     <input id="op-d" type="date" required><input id="op-eff" placeholder="Effort hours e.g. nlp:150, ml:60, backend:90"><input id="op-g" type="number" placeholder="Est. GPU hours"><input id="op-a" type="number" placeholder="Est. API Mtokens"><input id="op-r" placeholder="Requirements"><button class="btn">Create lead</button></form></div>` : "";
-  return header("Customers & CRM", `Pipeline, commitments and customers ${synth}`) + form + `<div class="card mb"><h2>Opportunities</h2><div class="tbl-wrap"><table><tr><th>Opportunity</th><th>Customer</th><th>Stage</th><th>Value</th><th>Target</th><th>Actions</th></tr>
+  return header("Customers & CRM", `Pipeline, commitments and customers`) + form + `<div class="card mb"><h2>Opportunities</h2><div class="tbl-wrap"><table><tr><th>Opportunity</th><th>Customer</th><th>Stage</th><th>Value</th><th>Target</th><th>Actions</th></tr>
   ${opps.filter(o => stages.includes(o.stage)).map(o => `<tr><td><b>${esc(o.title)}</b></td><td>${esc(o.customer)}</td><td><span class="pill ${o.stage === "committed" ? "ok" : o.stage === "declined" ? "bad" : o.stage === "review" ? "warn" : ""}">${o.stage}</span></td><td>${usd(o.value_usd)}</td><td>${o.target_date}</td>
    <td class="row">${can("commitment.read") && ["lead", "qualified", "review"].includes(o.stage) ? `<button class="btn small" data-check="${o.id}">Commitment check</button>` : ""}${o.stage === "committed" && can("project.write") ? `<button class="btn ok small" data-mkproj="${o.id}">Create project</button>` : ""}${can("message.draft") && ["committed", "qualified", "review", "lead"].includes(o.stage) ? `<button class="btn ghost small" data-quote="${o.id}">Draft quote</button>` : ""}</td></tr>`).join("")}</table></div></div>
   <div class="card"><h2>Customers</h2><div class="tbl-wrap"><table><tr><th>Customer</th><th>Industry</th><th>Tier</th><th>Monthly revenue</th><th>Deployments</th><th>Open cases</th></tr>${custs.map(c => `<tr class="click" data-cust="${c.id}"><td><b>${esc(c.name)}</b> ${c.status === "lead" ? '<span class="pill">lead</span>' : ""}</td><td>${esc(c.industry)}</td><td>${c.tier}</td><td>${usd(c.monthly_revenue_usd)}</td><td>${c.deployments}</td><td>${c.open_cases}</td></tr>`).join("")}</table></div></div>`;
@@ -231,7 +238,7 @@ function modal(html) { const r = $("#modal-root"); r.innerHTML = `<div class="mo
 const closeModal = () => { $("#modal-root").innerHTML = ""; };
 async function customerModal(id) {
   const c = await get("/customers/" + id);
-  modal(`<h1>${esc(c.name)}</h1><p class="sub">${esc(c.industry)} · ${c.tier} · monthly revenue ${usd(c.monthly_revenue_usd)} ${synth}</p><div class="grid g2"><div class="card"><h3>Projects</h3>${c.projects.map(p => `<div class="small">${esc(p.name)} (${p.status})</div>`).join("") || "<i class='mute'>None</i>"}<h3 class="mt">Deployments &amp; SLA</h3>${c.deployments.map(d => `<div class="small">${d.environment} · ${d.status} · uptime ${d.uptime_30d ?? "n/a"}% (SLA ${d.sla_uptime_target}%)</div>`).join("") || "<i class='mute'>None</i>"}</div>
+  modal(`<h1>${esc(c.name)}</h1><p class="sub">${esc(c.industry)} · ${c.tier} · monthly revenue ${usd(c.monthly_revenue_usd)}</p><div class="grid g2"><div class="card"><h3>Projects</h3>${c.projects.map(p => `<div class="small">${esc(p.name)} (${p.status})</div>`).join("") || "<i class='mute'>None</i>"}<h3 class="mt">Deployments &amp; SLA</h3>${c.deployments.map(d => `<div class="small">${d.environment} · ${d.status} · uptime ${d.uptime_30d ?? "n/a"}% (SLA ${d.sla_uptime_target}%)</div>`).join("") || "<i class='mute'>None</i>"}</div>
   <div class="card"><h3>Support cases</h3>${c.cases.map(x => `<div class="small">${esc(x.title)} — ${x.severity}/${x.status}</div>`).join("") || "<i class='mute'>None</i>"}<h3 class="mt">Messages</h3>${c.messages.map(x => `<div class="small">${esc(x.subject)} — <span class="pill">${x.status}</span></div>`).join("") || "<i class='mute'>None</i>"}</div></div>`);
 }
 async function commitmentModal(oid, assumptions = null, persist = true) {
@@ -262,7 +269,7 @@ PAGES.finance = async () => {
   if (ftab === "investor") { PAGES.finance.after = () => wireTabs("tab"); return header("Finance", "Investor Readiness Center — a structured snapshot built only from internal records") + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"]], ftab) + await investorHtml(); }
   const f = await get("/finance"), rr = f.run_rate;
   PAGES.finance.after = () => { wireTabs("tab"); const x = $("#exp-form"); if (x) x.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/finance/expenses", { category: $("#ex-c").value, amount_usd: +$("#ex-a").value, description: $("#ex-d").value, project_id: +$("#ex-p").value || null }), "Expense recorded"); if (r) render(); }; };
-  return header("Finance", `Budgets, invoices, project economics and runway ${synth}`) + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"]], ftab) + `<div class="grid g4 mb"><div class="card kpi"><div class="l">Monthly revenue</div><div class="v">${usd(rr.monthly_revenue_usd)}</div></div><div class="card kpi"><div class="l">Monthly costs</div><div class="v">${usd(rr.monthly_costs_usd)}</div></div><div class="card kpi"><div class="l">Net / month</div><div class="v ${rr.monthly_net_usd < 0 ? "red" : "green"}">${usd(rr.monthly_net_usd)}</div></div><div class="card kpi"><div class="l">Runway</div><div class="v">${rr.runway_months ? num(rr.runway_months) + " mo" : "Not burning"}</div><div class="n">cash ${usd(rr.cash_usd)}</div></div></div>
+  return header("Finance", `Budgets, invoices, project economics and runway`) + tabsHtml([["overview", "Overview"], ["investor", "Investor readiness"]], ftab) + `<div class="grid g4 mb"><div class="card kpi"><div class="l">Monthly revenue</div><div class="v">${usd(rr.monthly_revenue_usd)}</div></div><div class="card kpi"><div class="l">Monthly costs</div><div class="v">${usd(rr.monthly_costs_usd)}</div></div><div class="card kpi"><div class="l">Net / month</div><div class="v ${rr.monthly_net_usd < 0 ? "red" : "green"}">${usd(rr.monthly_net_usd)}</div></div><div class="card kpi"><div class="l">Runway</div><div class="v">${rr.runway_months ? num(rr.runway_months) + " mo" : "Not burning"}</div><div class="n">cash ${usd(rr.cash_usd)}</div></div></div>
   <div class="grid g2 mb"><div class="card"><h2>Revenue</h2>${barChart(f.revenue_series.map(r => ({ label: r.month.slice(5), invoiced: r.invoiced, paid: r.paid })), ["invoiced", "paid"], ["#ffffff", "#7ef0bf"])}</div>
   <div class="card"><h2>Project economics</h2><div class="tbl-wrap"><table><tr><th>Project</th><th>Cost to date</th><th>Projected</th><th>Margin</th><th>Invoiced</th></tr>${f.projects.map(p => `<tr><td>${esc(p.project)}</td><td>${usd(p.cost_to_date_usd)}</td><td class="${p.over_budget ? "red" : ""}">${usd(p.projected_cost_usd)}</td><td>${p.projected_margin_pct ?? "n/a"}%</td><td>${usd(p.invoiced_usd)}</td></tr>`).join("")}</table></div></div></div>
   <div class="grid g2"><div class="card"><h2>Invoices</h2><div class="tbl-wrap" style="max-height:340px"><table><tr><th>Customer</th><th>Amount</th><th>Status</th><th>Issued</th></tr>${f.invoices.slice(0, 40).map(i => `<tr><td>${esc(i.customer)}</td><td>${usd(i.amount_usd)}</td><td><span class="pill ${i.status === "paid" ? "ok" : i.status === "overdue" ? "bad" : ""}">${i.status}</span></td><td>${i.issue_date}</td></tr>`).join("")}</table></div></div>
@@ -272,7 +279,7 @@ PAGES.finance = async () => {
 /* ---------- Growth ---------- */
 PAGES.growth = async () => {
   const g = await get("/growth");
-  return header("Growth & Marketing", `Pipeline, campaigns and revenue concentration ${synth}`) + `<div class="grid g3"><div class="card"><h2>Sales funnel</h2>${hbars(g.funnel.map(f => ({ label: `${f.stage} (${f.count})`, value: f.value_usd, max: Math.max(...g.funnel.map(x => x.value_usd)), text: usd(f.value_usd) })))}</div>
+  return header("Growth & Marketing", `Pipeline, campaigns and revenue concentration`) + `<div class="grid g3"><div class="card"><h2>Sales funnel</h2>${hbars(g.funnel.map(f => ({ label: `${f.stage} (${f.count})`, value: f.value_usd, max: Math.max(...g.funnel.map(x => x.value_usd)), text: usd(f.value_usd) })))}</div>
   <div class="card"><h2>Campaigns</h2><table><tr><th>Campaign</th><th>Channel</th><th>Budget</th><th>Leads</th><th>$/lead</th></tr>${g.campaigns.map(c => `<tr><td>${esc(c.name)}</td><td>${c.channel}</td><td>${usd(c.budget_usd)}</td><td>${c.leads}</td><td>${c.leads ? usd(c.budget_usd / c.leads) : "n/a"}</td></tr>`).join("")}</table></div>
   <div class="card"><h2>Revenue concentration</h2>${hbars((g.concentration.shares || []).map(s => ({ label: s.customer, value: s.share_pct, max: 100, text: s.share_pct + "%", cls: s.share_pct > 30 ? "warn" : "" })))}<p class="small mute">Monthly revenue ${usd(g.run_rate.monthly_revenue_usd)} (estimate).</p></div></div>`;
 };
@@ -292,7 +299,7 @@ PAGES.automation = async () => {
   ${draft ? `<div class="card mb"><div class="row spread"><h2>${esc(draft.definition.name)}</h2><span class="ai-label">${esc(draft.label)} · ${esc(draft.source)}</span></div>${draft.warnings.map(w => `<div class="pill warn">${esc(w)}</div>`).join("")}
     <p class="small"><b>Trigger:</b> ${esc(draft.definition.trigger)} · <b>Inputs:</b> ${esc(draft.definition.inputs.join(", "))}${draft.definition.conditions.length ? ` · <b>Conditions:</b> ${esc(draft.definition.conditions.join("; "))}` : ""}</p>${draft.definition.steps.map(stepHtml).join("")}
     <p class="small mute"><b>Exceptions:</b> ${esc(draft.definition.exceptions.join("; "))} · <b>Audit:</b> ${esc(draft.definition.audit.join("; "))}</p>${can("workflow.write") ? '<button class="btn ok" id="save-wf">Save as draft</button>' : ""}</div>` : ""}
-  <div class="card"><h2>Workflows</h2>${wfs.map(w => `<div class="card mb"><div class="row spread"><b>${esc(w.name)}</b><span class="pill ${w.status === "active" ? "ok" : w.status === "tested" ? "warn" : ""}">${w.status}</span></div><div class="small mute">${esc(w.description)}</div>${w.definition.steps.map(stepHtml).join("")}${can("workflow.write") && w.status !== "active" ? `<div class="row mt"><button class="btn ghost small" data-wtest="${w.id}">Preview / test (dry run)</button>${w.status === "tested" ? `<button class="btn small" data-wact="${w.id}">Request activation</button>` : ""}</div>` : ""}</div>`).join("") || '<div class="empty">No workflows yet</div>'}</div>`;
+  <div class="card"><h2>Workflows</h2>${wfs.map(w => `<div class="card mb"><div class="row spread"><b>${esc(w.name)}</b><span class="pill ${w.status === "active" ? "ok" : w.status === "tested" ? "warn" : ""}">${w.status}</span></div><div class="small mute">${esc(w.description)}</div>${w.definition.steps.map(stepHtml).join("")}${can("workflow.write") && w.status !== "active" ? `<div class="row mt"><button class="btn ghost small" data-wtest="${w.id}">Preview / test (dry run)</button>${w.status === "tested" ? `<button class="btn small" data-wact="${w.id}">Request activation</button>` : ""}</div>` : ""}</div>`).join("") || emptyState("No workflows yet", "process")}</div>`;
 };
 
 /* ---------- Knowledge & Strategy ---------- */
@@ -303,7 +310,7 @@ PAGES.strategy = async () => {
     const q = state.params.q || ""; const items = await get("/knowledge?q=" + encodeURIComponent(q));
     PAGES.strategy.after = () => { wireTabs("tab"); $("#kb-q").onchange = e => { state.params.q = e.target.value; render(); }; const f = $("#kb-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/knowledge", { kind: $("#kb-k").value, title: $("#kb-t").value, body: $("#kb-b").value, tags: $("#kb-g").value }), "Saved to organisational memory"); if (r) render(); }; };
     body = `<div class="card mb"><div class="row"><input id="kb-q" type="search" value="${esc(q)}" placeholder="Search SOPs, decisions, lessons…" style="flex:1"></div></div>${can("knowledge.write") ? `<form id="kb-form" class="card mb row"><select id="kb-k"><option>sop</option><option>decision</option><option>lesson</option><option>customer_pref</option></select><input id="kb-t" required placeholder="Title" minlength="3"><input id="kb-b" required placeholder="Body" style="flex:1"><input id="kb-g" placeholder="tags"><button class="btn small">Add</button></form>` : ""}
-    ${items.length ? items.map(k => `<div class="card mb"><span class="pill">${k.kind}</span> <b>${esc(k.title)}</b><p class="small">${esc(k.body)}</p><span class="small mute">${esc(k.tags)}</span></div>`).join("") : '<div class="empty">No matching knowledge items</div>'}`;
+    ${items.length ? items.map(k => `<div class="card mb"><span class="pill">${k.kind}</span> <b>${esc(k.title)}</b><p class="small">${esc(k.body)}</p><span class="small mute">${esc(k.tags)}</span></div>`).join("") : emptyState("No matching knowledge items", "knowledge")}`;
   } else {
     const [emps, custs, projs] = await Promise.all([get("/employees").catch(() => []), get("/customers").catch(() => []), get("/projects").catch(() => [])]);
     PAGES.strategy.after = () => { wireTabs("tab"); const sc = $("#sc"); const sync = () => { $$(".sc-p").forEach(e => e.style.display = e.dataset.s === sc.value ? "" : "none"); }; sc.onchange = sync; sync();
@@ -315,7 +322,7 @@ PAGES.strategy = async () => {
       <span class="sc-p" data-s="lose_customer"><select id="p-c">${custs.filter(c => c.status === "active").map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></span>
       <span class="sc-p" data-s="delay_project"><select id="p-p">${projs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select> <input id="p-w" type="number" value="6" min="1" style="width:70px"> weeks</span><button class="btn">Run simulation</button></form></div><div id="sim-out"></div>`;
   }
-  return header("Knowledge & Strategy", `Organisational memory and scenario planning ${synth}`) + tabsHtml([["sim", "Resilience simulator"], ["board", "Planning board"], ["kb", "Organisational memory"]], tab) + body;
+  return header("Knowledge & Strategy", `Organisational memory and scenario planning`) + tabsHtml([["sim", "Resilience simulator"], ["board", "Planning board"], ["kb", "Organisational memory"]], tab) + body;
 };
 function simResult(r) {
   const row = (l, k, f = usd) => `<tr><td>${l}</td><td>${f(r.before[k])}</td><td>${f(r.after[k])}</td><td class="${(r.delta[k] ?? 0) < 0 ? "red" : (r.delta[k] ?? 0) > 0 ? "green" : ""}">${r.delta[k] == null ? "—" : (r.delta[k] > 0 ? "+" : "") + (f === usd ? usd(r.delta[k]) : num(r.delta[k]))}</td></tr>`;
@@ -333,12 +340,12 @@ PAGES.admin = async () => {
     body = `<div class="card"><div class="row spread"><h2>Audit trail (append-only, hash-chained)</h2><span class="pill ${v.valid ? "ok" : "bad"}">${v.valid ? `chain verified · ${v.checked} events` : "CHAIN BROKEN at #" + v.broken_at}</span></div><div class="tbl-wrap" style="max-height:560px"><table><tr><th>#</th><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Entity</th><th>Detail</th></tr>${a.map(e => `<tr><td>${e.id}</td><td>${e.ts.replace("T", " ")}</td><td>${esc(e.actor)}</td><td><b>${esc(e.action)}</b></td><td>${esc(e.entity)} ${e.entity_id ?? ""}</td><td class="small mute">${esc(JSON.stringify(e.detail)).slice(0, 160)}</td></tr>`).join("")}</table></div></div>`; }
   if (tab === "perm") { const p = await get("/admin/permissions"); PAGES.admin.after = () => wireTabs("tab");
     body = `<div class="grid g2"><div class="card"><h2>Roles &amp; permissions</h2><p class="small mute">Enforced by the API on every request — the UI only hides what the backend would refuse.</p>${Object.entries(p.roles).map(([r, ps]) => `<div style="margin:8px 0"><b>${r}</b><div class="small mute">${ps.join(" · ")}</div></div>`).join("")}</div>
-    <div class="card"><h2>Approval gates (who can decide)</h2>${Object.entries(p.approvals).map(([k, rs]) => `<div class="small" style="margin:6px 0"><span class="pill">${k}</span> ${rs.join(", ")}</div>`).join("")}<h2 class="mt">Demo personas</h2>${p.users.map(u => `<div class="small">${esc(u.name)} — ${u.role}</div>`).join("")}</div></div>`; }
+    <div class="card"><h2>Approval gates (who can decide)</h2>${Object.entries(p.approvals).map(([k, rs]) => `<div class="small" style="margin:6px 0"><span class="pill">${k}</span> ${rs.join(", ")}</div>`).join("")}<h2 class="mt">Team roles</h2>${p.users.map(u => `<div class="small">${esc(u.name)} — ${u.role}</div>`).join("")}</div></div>`; }
   if (tab === "set") { const p = await get("/admin/permissions"); const s = p.settings;
     PAGES.admin.after = () => { wireTabs("tab"); const f = $("#set-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/admin/settings", { autonomy_mode: $("#s-mode").value, cash_balance_usd: +$("#s-cash").value, utilization_target: +$("#s-util").value, min_margin_pct: +$("#s-margin").value }), "Settings saved (audited)"); if (r) { state.meta = await get("/meta"); render(); } };
-      const rb = $("#reset"); if (rb) rb.onclick = async () => { if (!confirm("Reset the demo database to its original synthetic state?")) return; const r = await act(() => post("/admin/reset"), "Demo reset"); if (r) { await boot(); } }; };
+      const rb = $("#reset"); if (rb) rb.onclick = async () => { if (!confirm("Reset the workspace to its original seeded state?")) return; const r = await act(() => post("/admin/reset"), "Workspace reset"); if (r) { await boot(); } }; };
     body = `<div class="card"><h2>Policy settings</h2><form id="set-form" class="grid g2"><label>Autonomy mode<select id="s-mode" style="width:100%">${["manual", "assisted", "supervised", "bounded"].map(m => `<option ${m === s.autonomy_mode.mode ? "selected" : ""}>${m}</option>`).join("")}</select></label><label>Cash balance (USD)<input id="s-cash" type="number" value="${s.cash_balance_usd.value}" style="width:100%"></label><label>Utilisation target<input id="s-util" type="number" step="0.01" min="0.4" max="1" value="${s.utilization_target.value}" style="width:100%"></label><label>Minimum margin %<input id="s-margin" type="number" value="${s.min_margin_pct.value}" style="width:100%"></label><button class="btn">Save</button></form>
-    <p class="small mute mt">Manual: AI drafting disabled · Assisted: AI drafts for review · Supervised / Bounded: approved low-risk workflows only (all consequential actions still need approval in this MVP).</p>${state.me.role === "founder" ? '<button class="btn danger mt" id="reset">Reset demo data</button>' : ""}</div>`; }
+    <p class="small mute mt">Manual: AI drafting disabled · Assisted: AI drafts for review · Supervised / Bounded: approved low-risk workflows only (all consequential actions still need approval in this MVP).</p>${state.me.role === "founder" ? '<button class="btn danger mt" id="reset">Reset workspace</button>' : ""}</div>`; }
   if (tab === "events") { const e = await get("/events"); PAGES.admin.after = () => wireTabs("tab");
     body = `<div class="card"><h2>Business event bus</h2><p class="small mute">Events publish to Amazon EventBridge when AWS mode is enabled (${state.meta.aws_enabled ? "ENABLED" : "local mode — handled in-process"}).</p><table><tr><th>#</th><th>Type</th><th>Delivery</th><th>Handled</th><th>Detail</th></tr>${e.map(x => `<tr><td>${x.id}</td><td>${esc(x.type)}</td><td>${x.delivery}</td><td>${x.handled ? "✔" : "…"}</td><td class="small mute">${esc(JSON.stringify(x.detail))}</td></tr>`).join("")}</table></div>`; }
   return header("Administration & Governance", "Access control, audit, policies and the event bus") + tabsHtml([["audit", "Audit trail"], ["perm", "Roles & gates"], ["set", "Policies"], ["events", "Event bus"]], tab) + body;
@@ -385,9 +392,9 @@ PAGES.twin = async () => {
     clearInterval(state.timer); state.timer = setInterval(() => { if (state.route === "twin" && !document.hidden && !$("#modal-root").innerHTML) refreshTwinStatus(); }, 30000);
     if (sel) selectTwinNode(sel, true);
   };
-  return header("Digital Twin", `A live model of NUVIO AI ${synth} — every customer, project, person, skill, deployment and model, connected exactly as the records say. Click any node to see what depends on it, then run a what-if without touching live data.`) + `
+  return header("Digital Twin", `A live model of NUVIO AI — every customer, project, person, skill, deployment and model, connected exactly as the records say. Click any node to see what depends on it, then run a what-if without touching live data.`) + `
   <div class="stat-strip">${TWIN_COLS.map(([t, l]) => `<div class="card"><div class="l">${l}</div><div class="v">${typeCount(t)}</div></div>`).join("")}</div>
-  <div class="row mb"><input id="tw-find" type="search" placeholder="Find in twin…" style="width:220px">${TWIN_COLS.map(([t, l]) => `<button class="btn small ${hidden.has(t) ? "ghost" : ""}" data-hide="${t}" aria-pressed="${!hidden.has(t)}">${l}</button>`).join("")}
+  <div class="row mb"><input id="tw-find" type="search" placeholder="Find in twin…" style="width:220px">${TWIN_COLS.map(([t, l]) => `<button class="btn small chip-toggle ${hidden.has(t) ? "off" : ""}" data-hide="${t}" aria-pressed="${!hidden.has(t)}">${l}</button>`).join("")}
     <button class="btn small ${critical ? "" : "ghost"}" id="tw-crit">${critical ? "Showing at-risk only" : "Show at-risk only"}</button><button class="btn ghost small" id="tw-clear">Clear selection</button><button class="btn ghost small" id="tw-refresh">↻ Refresh</button></div>
   <div class="legend"><span><i style="background:${TWIN_COLOR.ok}"></i>healthy</span><span><i style="background:${TWIN_COLOR.warn}"></i>watch</span><span><i style="background:${TWIN_COLOR.bad}"></i>critical</span><span>edge thickness = committed hours/week</span><span id="tw-asof">as of ${g.as_of} · ${g.nodes.length} nodes · ${g.edges.length} links · auto-refresh 30s</span></div>
   <div class="twin-wrap"><div class="twin-canvas">${svg}</div>
@@ -450,9 +457,25 @@ async function reliabilityHtml() {
   return `<div class="grid g2"><div class="card"><h2>AI Incident &amp; Reliability Center</h2>${r.incidents.map(i => `<div class="mb" style="border-bottom:1px solid var(--line);padding-bottom:12px"><div class="row spread"><b>${esc(i.title)}</b><span><span class="pill bad">${i.severity}</span> <span class="pill ${i.status === "resolved" ? "ok" : i.status === "mitigated" ? "warn" : "bad"}">${i.status}</span></span></div>
     <div class="small mute">Owner ${esc(i.owner || "—")} · impact: ${esc(i.customer_impact)}</div>${i.timeline.map(t => `<div class="small">• <span class="mute">${esc(t.ts.replace("T", " "))}</span> ${esc(t.note)} <span class="mute">— ${esc(t.by)}</span></div>`).join("")}
     ${i.post_actions.length ? `<div class="small mt"><b>Post-incident actions:</b> ${esc(i.post_actions.join("; "))}</div>` : ""}
-    ${can("ai.write") && i.status !== "resolved" ? `<form class="row mt" data-inc="${i.id}"><input required minlength="2" placeholder="Timeline update" style="flex:1"><select><option value="">keep status</option><option>mitigated</option><option>resolved</option></select><button class="btn small">Add</button></form>` : ""}</div>`).join("") || '<div class="empty">No incidents</div>'}</div>
+    ${can("ai.write") && i.status !== "resolved" ? `<form class="row mt" data-inc="${i.id}"><input required minlength="2" placeholder="Timeline update" style="flex:1"><select><option value="">keep status</option><option>mitigated</option><option>resolved</option></select><button class="btn small">Add</button></form>` : ""}</div>`).join("") || emptyState("No incidents — all deployments healthy", "secure-server")}</div>
   <div class="card"><h2>Prompt Registry</h2><table><tr><th>Prompt</th><th>Ver.</th><th>Owner</th><th>Tests</th><th>Pass</th><th>Status</th><th></th></tr>${r.prompts.map(p => `<tr><td>${esc(p.name)}<div class="small mute">${esc(p.change_note)}</div></td><td>${p.version}</td><td>${esc(p.owner || "—")}</td><td>${p.test_cases}</td><td class="${p.pass_rate == null ? "" : p.pass_rate >= .9 ? "green" : "red"}">${p.pass_rate == null ? "n/a" : pct(p.pass_rate)}</td><td><span class="pill ${p.status === "released" ? "ok" : p.status === "retired" ? "" : "warn"}">${p.status}</span></td><td>${can("ai.write") && ["draft", "evaluated"].includes(p.status) ? `<button class="btn small" data-promote="${p.id}">Promote</button>` : ""}</td></tr>`).join("")}</table><p class="small mute">Release bar: ≥10 test cases and ≥90% pass rate. Promotion retires the previous release.</p></div></div>`;
 }
+
+/* ---------- Features & AWS architecture ---------- */
+const STATUS_PILL = { live: ["ok", "Live"], "aws-ready": ["warn", "AWS-ready"], roadmap: ["plain", "Roadmap"] };
+PAGES.features = async () => {
+  const f = await get("/features"); const ftab = state.params.ftab || "features";
+  const pill = st => `<span class="pill ${STATUS_PILL[st][0]}">${STATUS_PILL[st][1]}</span>`;
+  const awsImg = k => `/static/assets/aws/${k}.svg`; const byKey = Object.fromEntries(f.aws.map(a => [a.key, a]));
+  const feats = `<div class="grid g3">${f.features.map(x => `<div class="card feat"><div class="row spread"><span class="fi">${icon(x.icon, 20)}</span>${pill(x.status)}</div><h3>${esc(x.name)}</h3><ul>${x.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${x.route && can(x.perm) ? `<div class="mt"><button class="btn ghost small" data-go="${x.route}">Open ${icon("arrow-right", 14)}</button></div>` : ""}</div>`).join("")}</div>`;
+  const arch = `<div class="flow">${f.flow.map((k, i) => `<span class="stp"><img src="${awsImg(k)}" alt="">${esc(byKey[k].name)}</span>${i < f.flow.length - 1 ? `<span class="arr">${icon("arrow-right", 18)}</span>` : ""}`).join("")}</div>
+    <p class="small mute">AWS mode is currently <b>${f.aws_enabled ? "on" : "off"}</b>. ${f.aws_enabled ? "Events publish to EventBridge and AI calls go to Bedrock." : "Everything runs in-process with the same code paths; set AURELIS_AWS_ENABLED=1 to route events and AI through AWS."}</p>
+    <div class="arch mt">${f.aws.map(a => `<div class="svc"><img src="${awsImg(a.key)}" alt=""><div><b>${esc(a.name)}</b><small>${esc(a.role)}</small><div style="margin-top:6px">${pill(a.status)}</div></div></div>`).join("")}</div>
+    <p class="small mute mt">AWS architecture icons © Amazon Web Services, used per the AWS icon guidelines.</p>`;
+  return header("Features & AWS Architecture", `${f.features.length} capabilities · ${f.counts.live} live today — every one wired to the same data, permissions and audit trail.`, `<span class="pill ok">${f.counts.live} live</span><span class="pill warn">${f.aws.filter(a => a.status === "aws-ready").length} AWS-ready services</span><span class="pill plain">${f.counts.roadmap + f.aws.filter(a => a.status === "roadmap").length} on roadmap</span>`)
+    + tabsHtml([["features", "All features"], ["aws", "AWS architecture"]], ftab) + (ftab === "aws" ? arch : feats);
+};
+PAGES.features.after = () => wireTabs("ftab");
 
 /* ---------- command palette, AI command bar, boot ---------- */
 const ACTIONS = () => NAV.filter(n => !n[0].startsWith("§") && can(n[3])).map(n => ({ label: "Go to " + n[1], run: () => go(n[0]) }));
@@ -476,8 +499,8 @@ async function boot() {
   state.personas = await get("/personas").catch(() => []); state.meta = await get("/meta");
   if (!state.personas.find(p => String(p.id) === state.persona)) state.persona = String(state.personas[0]?.id || 1);
   $("#persona-select").innerHTML = state.personas.map(p => `<option value="${p.id}" ${String(p.id) === state.persona ? "selected" : ""}>${esc(p.name)} — ${esc(p.title)}</option>`).join("");
-  state.me = await get("/me"); $("#approvals-count").textContent = state.me.pending_approvals;
-  $("#meta-foot").innerHTML = `AI: ${esc(state.meta.ai_provider)}<br>AWS: ${state.meta.aws_enabled ? "enabled" : "local mode"}<br>Autonomy: ${esc(state.meta.autonomy_mode)}<br>Clock: ${state.meta.today}`;
+  state.me = await get("/me"); $("#approvals-count").textContent = state.me.pending_approvals; $("#cmd-ico").innerHTML = icon("sparkles", 18);
+  $("#meta-foot").innerHTML = `AI: ${esc(state.meta.ai_provider)} · AWS: ${state.meta.aws_enabled ? "live" : "local mode"}<br>Autonomy: ${esc(state.meta.autonomy_mode)} · ${state.meta.today}`;
   const hash = location.hash.replace("#", ""); if (PAGES[hash] && can((NAV.find(n => n[0] === hash) || [])[3])) state.route = hash; else if (!can((NAV.find(n => n[0] === state.route) || [])[3])) state.route = "overview";
   renderNav(); render();
 }

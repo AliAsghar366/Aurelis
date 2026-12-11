@@ -234,4 +234,4 @@ def draft_quote(customer_name: str, opp, assessment: Optional[dict]) -> dict:
     return {"subject": f"Proposal: {opp.title}",
             "body": (f"Dear {customer_name} team,\n\nThank you for the opportunity. We propose to deliver '{opp.title}' "
                      f"for ${opp.value_usd:,.0f} with target completion {date_}.{cond}\n\n"
-                     "This is a draft prepared by AURELIS and has not been sent. [SYNTHETIC DEMO DATA]\n\nRegards,\nNUVIO AI")}
+                     "This is a draft prepared by AURELIS and has not been sent.\n\nRegards,\nNUVIO AI")}

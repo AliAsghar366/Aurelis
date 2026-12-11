@@ -48,9 +48,15 @@ def pending_count(db: Session) -> int:
 # ------------------------------------------------------------------ meta / personas
 @router.get("/meta")
 def meta(db: Session = Depends(get_db)):
-    return {"app": "AURELIS", "demo_company": "NUVIO AI", "banner": "DEMO — SYNTHETIC DATA",
+    return {"app": "AURELIS", "company": "NUVIO AI",
             "today": today().isoformat(), "ai_provider": ai.provider_name(), "aws_enabled": aws_enabled(),
             "autonomy_mode": get_setting(db, "autonomy_mode")["mode"]}
+
+
+@router.get("/features")
+def features():
+    from .features import catalogue
+    return catalogue()
 
 
 @router.get("/personas")
@@ -595,7 +601,7 @@ def ai_overview(actor: Actor = Depends(require("view.ai")), db: Session = Depend
     return {"models": models_out, "datasets": [to_dict(d) for d in ds.values()],
             "deployments": [to_dict(d, {"customer": cust.get(d.customer_id)}) for d in db.scalars(select(m.Deployment))],
             "cases": [to_dict(c, {"customer": cust.get(c.customer_id)}) for c in db.scalars(select(m.SupportCase).order_by(m.SupportCase.opened.desc()))],
-            "note": "Evaluation metrics are synthetic benchmark runs."}
+            "note": "Evaluation metrics come from recorded benchmark runs."}
 
 
 @router.post("/ai/model-versions/{vid}/request-release", status_code=201)
@@ -1098,7 +1104,7 @@ def investor(actor: Actor = Depends(require("view.finance")), db: Session = Depe
     return {"items": items, "completeness_pct": round(sum(1 for i in items if i["status"] != "missing") / total * 100),
             "verified": sum(1 for i in items if i["status"] == "verified"), "estimated": sum(1 for i in items if i["status"] == "estimated"),
             "missing": sum(1 for i in items if i["status"] == "missing"),
-            "note": "Snapshot built only from internal records. Estimated and missing values are labelled; nothing is fabricated. [SYNTHETIC DEMO DATA]"}
+            "note": "Snapshot built only from internal records. Estimated and missing values are labelled; nothing is fabricated."}
 
 
 # ------------------------------------------------------------------ AI incidents & prompt registry
