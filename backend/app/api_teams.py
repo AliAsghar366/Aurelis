@@ -1,6 +1,6 @@
 """Multi-team workspaces and inbound integration connectors.
 
-Teams scope people and projects. Integrations accept signed-in-by-token webhooks from accounting, HRIS, Git and
+Teams scope people and projects. Integrations accept webhooks authenticated by a token from accounting, HRIS, Git and
 ticketing tools and turn them into business events on the same bus (EventBridge in AWS mode). Same rules as the
 rest of the API: backend permission check -> validation -> audit.
 """

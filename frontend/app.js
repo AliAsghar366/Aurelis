@@ -117,7 +117,7 @@ PAGES.integrations = async () => {
     $$("[data-test]").forEach(b => b.onclick = async () => { const r = await act(() => post("/integrations/" + b.dataset.test + "/test"), "Sample event published"); if (r) render(); });
   };
   const sec = state.params.secret; delete state.params.secret;
-  return header("Integrations", "Accounting, HRIS, Git and ticketing tools send signed-in-by-token webhooks. Each event lands on the event bus and the audit trail.") +
+  return header("Integrations", "Accounting, HRIS, Git and ticketing tools send webhooks authenticated by a token. Each event lands on the event bus and the audit trail.") +
   (sec ? `<div class="card" role="status"><h2>Token for ${esc(sec.name)} — copy it now</h2><p class="small mute">It is shown once and stored only as a hash.</p><pre style="white-space:pre-wrap;word-break:break-all">${esc(sec.token)}</pre>
   <p class="small">Send events with <code>POST ${esc(origin + sec.webhook_path)}</code> and header <code>X-Integration-Token</code>, body <code>{"event":"${esc(sec.events[0])}","data":{…}}</code></p></div>` : "") + `
   <div class="card"><div class="tbl-wrap"><table><tr><th>Connector</th><th>Type</th><th>Events accepted</th><th>Status</th><th>Received</th><th>Last event</th><th></th></tr>
