@@ -62,6 +62,42 @@ def features():
     return catalogue()
 
 
+SIGNUP_ROLES = {"ops": "Operations Lead", "ai_lead": "AI Engineering Lead", "researcher": "Researcher", "hr": "People & HR",
+                "finance": "Finance Lead", "growth": "Growth Lead", "cs": "Customer Success"}
+MAX_SIGNUPS = 300
+
+
+class SignupIn(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    email: str = Field(min_length=5, max_length=120, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    company: str = Field(default="", max_length=80)
+    role: str
+
+
+@router.get("/signup/roles")
+def signup_roles():
+    return [{"role": r, "title": t, "permissions": len(ROLE_PERMS[r])} for r, t in SIGNUP_ROLES.items()]
+
+
+@router.post("/signup", status_code=201)
+def signup(body: SignupIn, db: Session = Depends(get_db)):
+    """Create a workspace member. The founder role is not self-service; every role is still enforced by the API.
+    The account is identified by its id (no password is collected)."""
+    if body.role not in SIGNUP_ROLES:
+        raise HTTPException(422, "Choose one of the available roles")
+    name = " ".join(body.name.split())
+    email = body.email.strip().lower()
+    if db.scalar(select(func.count(m.User.id))) >= MAX_SIGNUPS + 8:
+        raise HTTPException(429, "Sign-ups are paused for this workspace")
+    user = m.User(name=name, role=body.role, title=SIGNUP_ROLES[body.role])
+    db.add(user)
+    db.flush()
+    audit(db, f"{name} ({body.role})", "account.signed_up", "user", user.id,
+          {"email": email, "company": " ".join(body.company.split()), "role": body.role})
+    db.commit()
+    return to_dict(user)
+
+
 @router.get("/personas")
 def personas(db: Session = Depends(get_db)):
     return [to_dict(u) for u in db.scalars(select(m.User).order_by(m.User.id))]

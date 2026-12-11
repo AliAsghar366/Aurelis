@@ -676,4 +676,12 @@ $("#ccy-btn").onclick = () => { state.ccy = state.ccy === "USD" ? "PKR" : "USD";
 $("#ccy-btn").textContent = state.ccy;
 $("#palette-btn").onclick = openPalette; $("#approvals-btn").onclick = () => go("approvals"); $("#menu-btn").onclick = () => $("#sidebar").classList.toggle("open");
 $("#cmdbar").onsubmit = e => { e.preventDefault(); const t = $("#cmd-input").value.trim(); if (t.length >= 3) aiCommand(t); };
-boot().catch(e => { $("#main").innerHTML = err(e); });
+/* session: the home page shows until someone signs up or opens a demo account (stored on this device only) */
+function showApp() { document.body.classList.remove("landing-on"); }
+function showLanding() { document.body.classList.add("landing-on"); window.scrollTo(0, 0); window.dispatchEvent(new Event("landing-shown")); }
+function enterApp(personaId) {
+  state.persona = String(personaId); localStorage.setItem("persona", state.persona); localStorage.setItem("session", "1"); state.params = {}; state.route = "overview"; location.hash = "";
+  showApp(); return boot().catch(e => { $("#main").innerHTML = err(e); });
+}
+$("#signout-btn").onclick = () => { localStorage.removeItem("session"); showLanding(); };
+if (localStorage.getItem("session")) { showApp(); boot().catch(e => { $("#main").innerHTML = err(e); }); } else window.dispatchEvent(new Event("landing-shown"));

@@ -6,14 +6,47 @@
 <title>AURELIS — Operating system for AI companies</title>
 <link rel="preload" href="/static/assets/fonts/manrope-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/styles.css">
+<link rel="stylesheet" href="/static/landing.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23232F3E'/%3E%3Cpath d='M16 5l7 15h-3.4l-1.3-3.2h-4.6L12.4 20H9z' fill='%23fff'/%3E%3Cpath d='M7 24c6 3.5 12 3.5 18 0' stroke='%23FF9900' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
-<body>
+<body class="landing-on">
 <a class="skip" href="#main">Skip to content</a>
 <div class="deco" aria-hidden="true">
   <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
   <svg class="smile-bg" viewBox="0 0 1200 300" preserveAspectRatio="none"><path d="M40 60 C 380 300, 820 300, 1160 60" fill="none" stroke="#FF9900" stroke-width="10" stroke-linecap="round" opacity=".16"/><path d="M1105 30 l58 28 -50 40" fill="none" stroke="#FF9900" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity=".16"/></svg>
 </div>
+<div id="landing">
+<div class="scroll-bar" id="l-progress"></div>
+<div class="l-wrap">
+ <header class="l-nav"><div class="brand"><svg viewBox="0 0 40 40" width="38" height="38"><rect width="40" height="40" rx="11" fill="#232F3E"/><path d="M20 7l8.6 18.5h-4.2l-1.6-3.9h-5.6l-1.6 3.9h-4.2z" fill="#fff"/><path d="M9 30.5c7.5 4.2 14.5 4.2 22 0" stroke="#FF9900" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M28.4 28.4l3.1 2-3.3 1.9" stroke="#FF9900" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>AURELIS</b><small>Operating system for AI companies</small></div></div>
+  <nav aria-label="Page sections"><a class="hide-s" href="#l-features">Product</a><a class="hide-s" href="#l-aws">Built on AWS</a><a href="#l-signup">Sign up</a><a href="#l-demos">Demo accounts</a></nav></header>
+ <section class="l-hero">
+  <div><span class="l-eyebrow" data-r>One workspace for every part of an AI company</span>
+   <h1 data-r>Run your AI company on <em>one connected system</em> <span class="o">—</span> not ten tools.</h1>
+   <p class="lead" data-r>AURELIS links customers, projects, people, GPUs and cash in a single live graph. It tells you whether a deal is safe to accept, who has to approve it, and what changes if something goes wrong.</p>
+   <div class="l-cta" data-r><a class="btn orange" href="#l-signup">Create your account</a><a class="btn glass-btn" href="#l-demos">Try a demo account</a></div>
+   <div class="l-trust" data-r><span><i class="dot-ok"></i>Every action audited</span><span><i class="dot-ok"></i>Roles enforced by the API</span><span><i class="dot-ok"></i>Humans approve what matters</span></div></div>
+  <div class="l-art"><img id="hero-art" class="hero-art" src="/static/assets/hero-graph.svg" alt="Business graph linking customers, projects, people, compute and cash">
+   <span class="chip c1" data-chip><i class="dot-ok"></i>Margin 31.5% · safe to accept</span><span class="chip c2" data-chip>Approval waiting · Founder</span><span class="chip c3" data-chip>Audit chain verified</span></div>
+ </section>
+ <section class="l-stats" id="l-stats"></section>
+ <section class="l-sec" id="l-features"><h2 data-r>Everything a founder checks, in one place</h2><p class="sub" data-r>Each module reads the same records, so the answer on the dashboard is the answer in finance, delivery and the audit trail.</p>
+  <div class="l-grid" id="l-feature-grid"></div></section>
+ <section class="l-sec" id="l-aws"><h2 data-r>Built on AWS</h2><p class="sub" data-r>Business events move through AWS services, and an AI model drafts and explains while deterministic rules decide.</p>
+  <div class="l-flow" id="l-flow"></div></section>
+ <section class="l-sec" id="l-signup"><h2 data-r>Create your account</h2><p class="sub" data-r>Join the NUVIO AI workspace with the role you work in. You see only what that role allows.</p>
+  <div class="l-signup"><div class="l-panel reveal" data-r><h3>What you get</h3><p style="margin:0;opacity:.9">Your own member in the shared workspace, ready in seconds.</p>
+    <ul><li>Dashboards and records for your role</li><li>Approvals routed to the right person</li><li>Every action recorded in a tamper-evident audit trail</li></ul></div>
+   <form class="l-form reveal" id="signup-form" data-r novalidate><label for="su-name">Full name</label><input id="su-name" name="name" autocomplete="name" required minlength="2" maxlength="60">
+    <label for="su-email">Work email</label><input id="su-email" name="email" type="email" autocomplete="email" required>
+    <label for="su-company">Company <span class="mute">(optional)</span></label><input id="su-company" name="company" autocomplete="organization" maxlength="80">
+    <label for="su-role">Your role</label><select id="su-role" name="role"></select>
+    <button class="btn orange" id="su-btn">Sign up and open my workspace</button><div class="msg" id="su-msg" role="status" aria-live="polite"></div>
+    <div class="fine">No password is collected in this workspace. Your account is identified by its member ID on this device.</div></form></div></section>
+ <section class="l-sec" id="l-demos"><h2 data-r>Or explore with a demo account</h2><p class="sub" data-r>Eight ready-made team members, each with different permissions. Switch between them any time from the top bar.</p>
+  <div class="l-demos" id="l-demos-grid"><div class="small mute">Loading accounts…</div></div></section>
+ <footer class="l-foot"><div class="aws-chip"><span class="aws-dot"></span>Built on AWS</div><div>AURELIS · NUVIO AI workspace · Founded by Ali Asghar</div></footer>
+</div></div>
 <div class="shell">
   <aside class="sidebar glass" id="sidebar" aria-label="Primary navigation">
     <div class="brand">
@@ -34,6 +67,7 @@
       <button class="btn glass-btn small" id="ccy-btn" title="Switch display currency (USD / PKR)">USD</button>
       <button class="btn glass-btn small" id="palette-btn" title="Command palette (Ctrl+K)">⌘K</button>
       <button class="btn glass-btn small" id="approvals-btn" title="Approval inbox">Approvals <span class="count" id="approvals-count">0</span></button>
+      <button class="btn glass-btn small" id="signout-btn" title="Back to the home page">Sign out</button>
       <div class="persona"><label for="persona-select" class="sr">Switch role</label><select id="persona-select"></select></div>
     </header>
     <main id="main" tabindex="-1"></main>
@@ -43,6 +77,8 @@
 <div id="palette-root"></div>
 <div id="toasts" aria-live="polite"></div>
 <script src="/static/assets/icons.js"></script>
+<script src="/static/assets/motion.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/landing.js"></script>
 </body>
 </html>

@@ -89,3 +89,25 @@ def test_vercel_token_is_exchanged_for_role(monkeypatch):
     assert s.get_credentials().access_key == "AKIATEST"
     assert aws.session() is s  # cached until near expiry
     monkeypatch.setitem(aws._session, "s", None)
+
+
+def test_signup_creates_limited_member(client, as_):
+    r = client.post("/api/signup", json={"name": "  Sara   Khan ", "email": "Sara@Example.com", "company": "Acme", "role": "growth"})
+    assert r.status_code == 201, r.text
+    u = r.json()
+    assert u["name"] == "Sara Khan" and u["role"] == "growth" and u["id"] > 8
+    me = client.get("/api/me", headers={"X-Persona": str(u["id"])})
+    assert me.status_code == 200
+    assert client.get("/api/admin/permissions", headers={"X-Persona": str(u["id"])}).status_code == 403  # role limits hold
+    log = as_("founder", "GET", "/api/audit?limit=3").json()
+    assert log[0]["action"] == "account.signed_up" and log[0]["detail"]["email"] == "sara@example.com"
+    assert as_("founder", "GET", "/api/audit/verify").json()["valid"]
+
+
+def test_signup_rejects_founder_and_bad_input(client):
+    base = {"name": "Eve", "email": "eve@example.com", "company": ""}
+    assert client.post("/api/signup", json={**base, "role": "founder"}).status_code == 422
+    assert client.post("/api/signup", json={**base, "role": "nope"}).status_code == 422
+    assert client.post("/api/signup", json={**base, "email": "not-an-email", "role": "hr"}).status_code == 422
+    assert client.post("/api/signup", json={**base, "name": "E", "role": "hr"}).status_code == 422
+    assert len(client.get("/api/signup/roles").json()) == 7

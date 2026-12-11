@@ -12,7 +12,7 @@ const PERSONAS = { 1: "founder", 2: "ops", 3: "ai_lead", 4: "researcher", 5: "hr
   const problems = []; let visits = 0;
   for (const [pid, role] of Object.entries(PERSONAS)) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await ctx.addInitScript(p => localStorage.setItem("persona", p), pid);
+    await ctx.addInitScript(p => { localStorage.setItem("persona", p); localStorage.setItem("session", "1"); }, pid);
     const page = await ctx.newPage();
     page.on("console", m => { if (m.type() === "error" && !/403/.test(m.text())) problems.push(`[${role}] console: ${m.text()}`); });
     page.on("pageerror", e => problems.push(`[${role}] pageerror: ${e.message}`));
