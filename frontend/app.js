@@ -32,11 +32,21 @@ function barChart(rows, keys, colors, opts = {}) {
 function hbars(rows, opts = {}) { // [{label,value,max,text,cls}]
   return rows.map(r => `<div style="margin:7px 0"><div class="row spread small"><span>${esc(r.label)}</span><span class="mute">${esc(r.text ?? "")}</span></div><div class="bar ${r.cls || ""}"><i style="width:${Math.min(100, Math.max(0, (r.value / (r.max || 1)) * 100))}%"></i></div></div>`).join("");
 }
-function lineChart(points, key, label) {
-  if (!points.length) return `<div class="empty">No data</div>`; const W = 560, H = 170, pad = 28, max = Math.max(1, ...points.map(p => p[key] || 0));
-  const xy = (p, i) => [pad + i * (W - pad * 2) / Math.max(points.length - 1, 1), H - pad - (p[key] || 0) / max * (H - pad * 2)];
+function lineChart(points, key, label, opts = {}) {
+  if (!points.length) return emptyState("No data");
+  const isPct = opts.pct, W = 560, H = 190, L = 44, R = 22, T = 12, B = 30;
+  const raw = Math.max(...points.map(p => p[key] || 0)), max = isPct ? Math.max(1, Math.ceil(raw * 4) / 4) : Math.max(1, raw);
+  const fmt = v => isPct ? Math.round(v * 100) + "%" : num(v);
+  const yOf = v => T + (H - T - B) * (1 - v / max);
+  const xy = (p, i) => [L + i * (W - L - R) / Math.max(points.length - 1, 1), yOf(p[key] || 0)];
   const d = points.map((p, i) => xy(p, i).join(",")).join(" ");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}"><polyline points="${d}" fill="none" stroke="#ffffff" stroke-width="2.5"/>${points.map((p, i) => { const [x, y] = xy(p, i); return `<circle cx="${x}" cy="${y}" r="3.5" fill="#ffd66b"><title>${esc(p.week_start || p.month)}: ${num(p[key])}</title></circle>`; }).join("")}<text x="2" y="12">${num(max)}</text></svg>`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label)}">`;
+  if (opts.band) s += `<rect x="${L}" width="${W - L - R}" y="${yOf(opts.band[1])}" height="${yOf(opts.band[0]) - yOf(opts.band[1])}" fill="rgba(94,234,212,.14)"><title>healthy band</title></rect>`;
+  [0, .25, .5, .75, 1].forEach(f => { const y = yOf(max * f); s += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.18)"/><text x="${L - 6}" y="${y + 3}" text-anchor="end" style="fill:#e6edff;font-weight:600">${fmt(max * f)}</text>`; });
+  s += `<polygon points="${L},${H - B} ${d} ${xy(points[points.length - 1], points.length - 1)[0]},${H - B}" fill="rgba(255,255,255,.10)"/><polyline points="${d}" fill="none" stroke="#ffffff" stroke-width="2.5"/>`;
+  const step = Math.ceil(points.length / 6);
+  points.forEach((p, i) => { const [x, y] = xy(p, i); s += `<circle cx="${x}" cy="${y}" r="4" fill="#FF9900" stroke="#fff" stroke-width="1.5"><title>${esc(p.week_start || p.month)}: ${fmt(p[key] || 0)}</title></circle>`; if (i % step === 0 || i === points.length - 1) s += `<text x="${x}" y="${H - 10}" text-anchor="middle" style="fill:#e6edff;font-weight:600">${esc(String(p.week_start || p.month).slice(5))}</text>`; });
+  return s + "</svg>";
 }
 const healthDot = h => `<span class="dot ${h}"></span>${h}`;
 
@@ -158,6 +168,7 @@ async function projectDetail(id) {
     ${p.milestones.map(m => `<div class="g-row"><div class="g-label">${m.done ? "✔ " : ""}${esc(m.name)}</div><div class="g-track"><div class="g-bar ${m.done ? "done" : ""}" style="left:0;width:${pos(m.due)}%" title="due ${m.due}"></div><div class="g-today" style="left:${pos(today)}%" title="today"></div></div><small class="mute" style="width:78px">${m.due}</small></div>`).join("")}</div></div>
   ${canAlloc ? `<div class="card mb"><div class="row spread"><h2>People allocation</h2><div class="row"><button class="btn ghost small" id="propose">Propose allocation</button><button class="btn small" id="confirm">Confirm allocation</button></div></div>
     <div id="alloc-out" class="small mute">${p.assignments.length ? esc(p.assignments.map(a => `${a.employee}: ${a.skill} ${a.hours_per_week}h/wk [${a.status}]`).join(" · ")) : "No assignments yet."}</div></div>` : ""}
+  <div class="card mb"><h2>Sprint plan <span class="small mute">— 2-week sprints across the project window</span></h2><div class="tbl-wrap"><table><tr><th>Sprint</th><th>Window</th><th>Tasks done</th><th>Hours</th><th>Progress</th><th>Status</th></tr>${(p.sprints || []).map(sp => `<tr><td><b>Sprint ${sp.n}</b></td><td>${sp.start} → ${sp.end}</td><td>${sp.done}/${sp.tasks}</td><td>${num(sp.hours)}h</td><td style="min-width:120px"><div class="bar ${sp.status === "done" ? "ok" : sp.status === "current" ? "warn" : ""}"><i style="width:${sp.tasks ? sp.done / sp.tasks * 100 : 0}%"></i></div></td><td><span class="pill ${sp.status === "done" ? "ok" : sp.status === "current" ? "warn" : "plain"}">${sp.status}</span></td></tr>`).join("")}</table></div></div>
   <div class="card"><div class="row spread"><h2>Kanban ${canTask ? '<span class="small mute">— drag cards between columns</span>' : ""}</h2></div>
    <div class="kanban">${cols.map(([k, l]) => `<div class="col" data-status="${k}"><h4>${l} (${p.tasks.filter(t => t.status === k).length})</h4>${p.tasks.filter(t => t.status === k).map(t => `<div class="task p-${t.priority}" draggable="${canTask}" data-id="${t.id}"><div class="t">${esc(t.title)}</div><div class="meta"><span>${t.skill || "—"}</span><span>${t.est_hours}h</span>${t.due ? `<span>${t.due}</span>` : ""}${t.depends_on ? "<span>⛓ dep</span>" : ""}</div>
       <div style="margin-top:6px">${canTask ? `<select data-assign="${t.id}" aria-label="Assignee" style="width:100%;font-size:12px"><option value="">Unassigned</option>${emps.map(e => `<option value="${e.id}" ${e.id === t.assignee_id ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select>` : `<span class="small mute">${esc(t.assignee || "Unassigned")}</span>`}</div></div>`).join("")}</div>`).join("")}</div>
@@ -166,15 +177,21 @@ async function projectDetail(id) {
 
 /* ---------- Workforce ---------- */
 PAGES.workforce = async () => {
-  const [emps, cap, leaves] = await Promise.all([get("/employees"), get("/capacity?weeks=10"), get("/leaves")]);
+  const wk = state.params.week || null;
+  const [emps, cap, leaves, ts, projs] = await Promise.all([get("/employees"), get("/capacity?weeks=10"), get("/leaves"), get("/timesheets" + (wk ? "?week_start=" + wk : "")), can("task.write") ? get("/projects") : Promise.resolve([])]);
   const canP = can("people.write");
   PAGES.workforce.after = () => {
     $$("[data-leave]").forEach(b => b.onclick = async () => { const ok = b.dataset.ok === "1"; const r = await act(() => post(`/leaves/${b.dataset.leave}/decide`, { approve: ok }), ok ? "Leave approved — absence event emitted; capacity review created for operations" : "Leave rejected"); if (r) render(); });
+    $$("[data-week]").forEach(b => b.onclick = () => { const d = new Date(ts.week_start + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + (+b.dataset.week) * 7); state.params.week = d.toISOString().slice(0, 10); render(); });
+    const tf = $("#time-form"); if (tf) tf.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/time-entries", { employee_id: +$("#tm-emp").value, project_id: +$("#tm-prj").value, day: $("#tm-day").value, hours: +$("#tm-h").value }), "Time logged"); if (r) render(); };
     const f = $("#leave-form"); if (f) f.onsubmit = async e => { e.preventDefault(); const r = await act(() => post("/leaves", { employee_id: +$("#lv-emp").value, start: $("#lv-s").value, end: $("#lv-e").value, reason: $("#lv-r").value }), "Leave request recorded"); if (r) render(); };
   };
-  return header("Workforce", `Capacity is calculated from hours, approved leave and confirmed assignments`) + `<div class="grid g2 mb"><div class="card"><h2>Team utilisation by week</h2>${lineChart(cap.series, "utilization", "utilisation")}<p class="small mute">${esc(cap.source)}</p></div>
+  return header("Workforce", `Capacity is calculated from hours, approved leave and confirmed assignments`) + `<div class="grid g2 mb"><div class="card"><h2>Team utilisation by week</h2>${lineChart(cap.series, "utilization", "utilisation", { pct: true, band: [.6, .9] })}<p class="small">Shaded band = healthy utilisation (60–90%).</p><p class="small mute">${esc(cap.source)}</p></div>
   <div class="card"><h2>Leave &amp; absences</h2>${leaves.slice(0, 8).map(l => `<div class="row spread small" style="margin:6px 0"><span><b>${esc(l.employee)}</b> ${l.start} → ${l.end} · <span class="pill ${l.status === "approved" ? "ok" : l.status === "pending" ? "warn" : "bad"}">${l.status}</span></span>${canP && l.status === "pending" ? `<span><button class="btn ok small" data-leave="${l.id}" data-ok="1">Approve</button> <button class="btn danger small" data-leave="${l.id}" data-ok="0">Reject</button></span>` : ""}</div>`).join("")}
   ${canP ? `<form id="leave-form" class="row mt"><select id="lv-emp">${emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select><input id="lv-s" type="date" required><input id="lv-e" type="date" required><input id="lv-r" placeholder="Reason"><button class="btn small">Request</button></form>` : ""}</div></div>
+  <div class="card mb"><div class="row spread"><h2>Timesheets <span class="small mute">— week of ${ts.week_start}</span></h2><div class="row"><button class="btn ghost small" data-week="-1">← Prev</button><button class="btn ghost small" data-week="1">Next →</button><span class="pill plain">${num(ts.total_hours)}h logged</span></div></div>
+    ${ts.rows.length ? `<div class="tbl-wrap"><table><tr><th>Person</th><th>Project</th>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<th>${d}</th>`).join("")}<th>Total</th></tr>${ts.rows.slice(0, 40).map(r => `<tr><td><b>${esc(r.employee)}</b></td><td>${esc(r.project)}</td>${r.days.map(h => `<td>${h ? num(h) : "·"}</td>`).join("")}<td><b>${num(r.total)}</b></td></tr>`).join("")}</table></div>${ts.rows.length > 40 ? `<p class="small">Showing 40 of ${ts.rows.length} rows.</p>` : ""}` : emptyState("No time logged this week", "completed-tasks")}
+    ${can("task.write") ? `<form id="time-form" class="row mt"><select id="tm-emp" aria-label="Person">${emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select><select id="tm-prj" aria-label="Project">${projs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select><input id="tm-day" type="date" required max="${state.meta.today}" value="${state.meta.today}" aria-label="Day"><input id="tm-h" type="number" min="0.25" max="12" step="0.25" value="8" required style="width:80px" aria-label="Hours"><button class="btn small">Log time</button></form>` : ""}</div>
   <div class="card"><h2>People directory</h2><div class="tbl-wrap"><table><tr><th>Name</th><th>Role</th><th>Department</th><th>Skills</th><th>Util. 4w</th></tr>${emps.map(e => `<tr><td><b>${esc(e.name)}</b></td><td>${esc(e.title)}</td><td>${esc(e.department)}</td><td>${Object.entries(e.skills || {}).map(([k, v]) => `<span class="pill">${k} ${v}</span>`).join(" ")}</td><td class="${e.utilization_4w > 1 ? "red" : e.utilization_4w > .9 ? "amber" : "green"}">${pct(e.utilization_4w)}</td></tr>`).join("")}</table></div></div>`;
 };
 
@@ -195,6 +212,7 @@ PAGES.ai = async () => {
   if (tab === "datasets") body = `<div class="card"><h2>Dataset lineage</h2><table><tr><th>Dataset</th><th>Version</th><th>Source</th><th>Lineage</th><th>Approved</th></tr>${o.datasets.map(d => `<tr><td>${esc(d.name)}</td><td>${d.version}</td><td>${esc(d.source)}</td><td>${esc(d.lineage)}</td><td>${d.approved ? "✔" : '<span class="pill bad">no</span>'}</td></tr>`).join("")}</table></div>`;
   if (tab === "compute") body = !c ? `<div class="empty">No access</div>` : `<div class="grid g2"><div class="card"><h2>Compute Budget Guard</h2>${hbars(c.projects.map(p => ({ label: p.project, value: p.pct_of_budget || 0, max: 120, text: `${usd(p.spent_usd)} / ${usd(p.budget_usd)} (${p.pct_of_budget ?? "n/a"}%)`, cls: p.status === "over_budget" ? "bad" : p.status === "warning" ? "warn" : "ok" })))}<p class="small mute">Alerts only — AURELIS never spends automatically. ${esc(c.source)}</p></div>
     <div class="card"><h2>Monthly compute cost</h2>${barChart(c.series.map(r => ({ label: r.month.slice(5), gpu: r.gpu, api: r.api })), ["gpu", "api"], ["#ffffff", "#ffd66b"])}
+    <h3 class="mt">Compute cost per customer (last 30 days)</h3><table><tr><th>Customer</th><th>Compute</th><th>% of monthly revenue</th></tr>${(c.customers || []).slice(0, 8).map(x => `<tr><td>${esc(x.customer)}</td><td>${usd(x.compute_usd)}</td><td class="${x.compute_pct_of_revenue > 15 ? "red" : x.compute_pct_of_revenue > 8 ? "amber" : "green"}">${x.compute_pct_of_revenue ?? "n/a"}%</td></tr>`).join("")}</table>
     <h3 class="mt">Rates (configured)</h3><div class="small">${c.rates.map(r => `${esc(r.resource)}: $${r.rate_usd}/${esc(r.unit)}`).join(" · ")}</div>
     ${can("compute.write") ? `<form id="buy-form" class="row mt"><select id="by-res">${c.rates.map(r => `<option>${r.resource}</option>`).join("")}</select><input id="by-q" type="number" min="1" placeholder="qty" required style="width:80px"><input id="by-p" type="number" placeholder="project id" style="width:100px"><input id="by-n" placeholder="note"><button class="btn small">Request purchase</button></form>
     <form id="use-form" class="row mt"><select id="us-res">${c.rates.map(r => `<option>${r.resource}</option>`).join("")}</select><input id="us-q" type="number" min="0.1" step="0.1" required placeholder="qty" style="width:80px"><input id="us-p" type="number" placeholder="project id" style="width:100px"><button class="btn ghost small">Record usage</button></form>` : ""}</div></div>`;
@@ -285,11 +303,14 @@ PAGES.growth = async () => {
 };
 
 /* ---------- Automation Studio ---------- */
+const WF_TYPES = ["task", "notify", "approval", "action"];
 PAGES.automation = async () => {
   const wfs = await get("/workflows"); const draft = state.params.draft;
   PAGES.automation.after = () => {
     const c = $("#compile"); if (c) c.onclick = async () => { c.disabled = true; const r = await act(() => post("/workflows/compile", { text: $("#wf-text").value })); c.disabled = false; if (r) { state.params.draft = { ...r, text: $("#wf-text").value }; render(); } };
-    const s = $("#save-wf"); if (s) s.onclick = async () => { const r = await act(() => post("/workflows", { description: draft.text, definition: draft.definition }), "Workflow saved as draft"); if (r) { delete state.params.draft; render(); } };
+    const readSteps = () => $$("#wf-edit [data-step]").map(el => { const o = { ...draft.definition.steps[+el.dataset.step] }; $$("[data-f]", el).forEach(f => { o[f.dataset.f] = f.type === "checkbox" ? f.checked : f.value; }); return o; });
+    const ed = $("#wf-edit"); if (ed) { $$("[data-rm]").forEach(b => b.onclick = () => { draft.definition.steps = readSteps().filter((_, i) => i !== +b.dataset.rm); render(); }); $("#add-step").onclick = () => { draft.definition.steps = [...readSteps(), { type: "task", label: "New step", owner_role: "ops", requires_approval: false }]; render(); }; }
+    const s = $("#save-wf"); if (s) s.onclick = async () => { if (ed) draft.definition.steps = readSteps(); const r = await act(() => post("/workflows", { description: draft.text, definition: draft.definition }), "Workflow saved as draft"); if (r) { delete state.params.draft; render(); } };
     $$("[data-wtest]").forEach(b => b.onclick = async () => { const r = await act(() => post(`/workflows/${b.dataset.wtest}/test`), "Dry-run complete"); if (r) alert("Dry run (nothing executed):\n\n" + r.steps.map(x => `${x.step}. [${x.type}] ${x.label} → ${x.outcome}`).join("\n")); render(); });
     $$("[data-wact]").forEach(b => b.onclick = async () => { const r = await act(() => post(`/workflows/${b.dataset.wact}/request-activation`), "Activation sent to Approval Centre"); if (r) render(); });
   };
@@ -297,7 +318,8 @@ PAGES.automation = async () => {
   return header("Automation Studio", "Describe a process in plain language — AURELIS compiles an inspectable workflow. Drafts must be reviewed, tested and approved before they run.") + `
   <div class="card mb"><h2>Business Process Compiler</h2><textarea id="wf-text" aria-label="Process description" placeholder="e.g. When a customer deployment becomes degraded, create a support task for customer success, then notify the customer with an update, then ask the founder to approve any service credit over $500.">${esc(draft?.text || "")}</textarea><div class="row mt"><button class="btn" id="compile" ${can("ai.assist") ? "" : "disabled"}>Compile workflow</button><span class="small mute">Provider: ${esc(state.meta.ai_provider)}</span></div></div>
   ${draft ? `<div class="card mb"><div class="row spread"><h2>${esc(draft.definition.name)}</h2><span class="ai-label">${esc(draft.label)} · ${esc(draft.source)}</span></div>${draft.warnings.map(w => `<div class="pill warn">${esc(w)}</div>`).join("")}
-    <p class="small"><b>Trigger:</b> ${esc(draft.definition.trigger)} · <b>Inputs:</b> ${esc(draft.definition.inputs.join(", "))}${draft.definition.conditions.length ? ` · <b>Conditions:</b> ${esc(draft.definition.conditions.join("; "))}` : ""}</p>${draft.definition.steps.map(stepHtml).join("")}
+    <p class="small"><b>Trigger:</b> ${esc(draft.definition.trigger)} · <b>Inputs:</b> ${esc(draft.definition.inputs.join(", "))}${draft.definition.conditions.length ? ` · <b>Conditions:</b> ${esc(draft.definition.conditions.join("; "))}` : ""}</p><div id="wf-edit">${draft.definition.steps.map((st, i) => `<div class="step ${st.requires_approval || st.type === "approval" ? "gate" : ""}" data-step="${i}"><b>${i + 1}</b><div class="row" style="flex:1"><select data-f="type" aria-label="Step type">${WF_TYPES.map(t => `<option ${t === st.type ? "selected" : ""}>${t}</option>`).join("")}</select><input data-f="label" value="${esc(st.label)}" style="flex:1;min-width:200px" aria-label="Step label"><select data-f="owner_role" aria-label="Owner">${["founder", "ops", "ai_lead", "researcher", "hr", "finance", "growth", "cs"].map(r => `<option ${r === st.owner_role ? "selected" : ""}>${r}</option>`).join("")}</select><label class="small"><input type="checkbox" data-f="requires_approval" ${st.requires_approval ? "checked" : ""}> approval</label><button class="btn ghost small" data-rm="${i}" aria-label="Remove step">✕</button></div></div>`).join("")}</div>
+    <div class="row mt"><button class="btn ghost small" id="add-step">+ Add step</button><span class="small">Edit freely — customer-facing and spending steps are re-gated by policy when saved.</span></div>
     <p class="small mute"><b>Exceptions:</b> ${esc(draft.definition.exceptions.join("; "))} · <b>Audit:</b> ${esc(draft.definition.audit.join("; "))}</p>${can("workflow.write") ? '<button class="btn ok" id="save-wf">Save as draft</button>' : ""}</div>` : ""}
   <div class="card"><h2>Workflows</h2>${wfs.map(w => `<div class="card mb"><div class="row spread"><b>${esc(w.name)}</b><span class="pill ${w.status === "active" ? "ok" : w.status === "tested" ? "warn" : ""}">${w.status}</span></div><div class="small mute">${esc(w.description)}</div>${w.definition.steps.map(stepHtml).join("")}${can("workflow.write") && w.status !== "active" ? `<div class="row mt"><button class="btn ghost small" data-wtest="${w.id}">Preview / test (dry run)</button>${w.status === "tested" ? `<button class="btn small" data-wact="${w.id}">Request activation</button>` : ""}</div>` : ""}</div>`).join("") || emptyState("No workflows yet", "process")}</div>`;
 };
@@ -464,7 +486,7 @@ async function reliabilityHtml() {
 /* ---------- Features & AWS architecture ---------- */
 const STATUS_PILL = { live: ["ok", "Live"], "aws-ready": ["warn", "AWS-ready"], roadmap: ["plain", "Roadmap"] };
 PAGES.features = async () => {
-  const f = await get("/features"); const ftab = state.params.ftab || "features";
+  const [f, im] = await Promise.all([get("/features"), get("/impact").catch(() => null)]); const ftab = state.params.ftab || "features";
   const pill = st => `<span class="pill ${STATUS_PILL[st][0]}">${STATUS_PILL[st][1]}</span>`;
   const awsImg = k => `/static/assets/aws/${k}.svg`; const byKey = Object.fromEntries(f.aws.map(a => [a.key, a]));
   const feats = `<div class="grid g3">${f.features.map(x => `<div class="card feat"><div class="row spread"><span class="fi">${icon(x.icon, 20)}</span>${pill(x.status)}</div><h3>${esc(x.name)}</h3><ul>${x.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${x.route && can(x.perm) ? `<div class="mt"><button class="btn ghost small" data-go="${x.route}">Open ${icon("arrow-right", 14)}</button></div>` : ""}</div>`).join("")}</div>`;
@@ -473,6 +495,12 @@ PAGES.features = async () => {
     <div class="arch mt">${f.aws.map(a => `<div class="svc"><img src="${awsImg(a.key)}" alt=""><div><b>${esc(a.name)}</b><small>${esc(a.role)}</small><div style="margin-top:6px">${pill(a.status)}</div></div></div>`).join("")}</div>
     <p class="small mute mt">AWS architecture icons © Amazon Web Services, used per the AWS icon guidelines.</p>`;
   return header("Features & AWS Architecture", `${f.features.length} capabilities · ${f.counts.live} live today — every one wired to the same data, permissions and audit trail.`, `<span class="pill ok">${f.counts.live} live</span><span class="pill warn">${f.aws.filter(a => a.status === "aws-ready").length} AWS-ready services</span><span class="pill plain">${f.counts.roadmap + f.aws.filter(a => a.status === "roadmap").length} on roadmap</span>`)
+    + (im ? `<div class="grid g4 mb">${[
+      ["zap", "Commitment check", im.commitment_check ? im.commitment_check.elapsed_ms + " ms" : "n/a", im.commitment_check ? `${im.commitment_check.checks} rule checks · measured live` : "no open opportunity"],
+      ["badge-check", "Actions held for a human", im.approvals.total, `${im.approvals.approved} approved · ${im.approvals.rejected} rejected · ${im.approvals.held_for_human} pending`],
+      ["target", "Tasks with owner + date", (im.tasks.owner_and_date_pct ?? "n/a") + "%", `${im.tasks.total} active tasks · ${im.tasks.with_dependencies} with dependencies`],
+      ["layers", "Modules in one flow", im.connected_modules_in_core_flow, `no hand-offs · ${im.audit_events} audit events recorded`]
+    ].map(([ic, l, v, n]) => `<div class="card kpi"><div class="l">${icon(ic, 14)}${l}</div><div class="v">${v}</div><div class="n">${n}</div></div>`).join("")}</div>` : "")
     + tabsHtml([["features", "All features"], ["aws", "AWS architecture"]], ftab) + (ftab === "aws" ? arch : feats);
 };
 PAGES.features.after = () => wireTabs("ftab");

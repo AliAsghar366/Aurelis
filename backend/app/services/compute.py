@@ -77,3 +77,26 @@ def monthly_series(db: Session, months: int = 6) -> list[dict]:
         o["gpu"], o["api"] = round(o["gpu"], 2), round(o["api"], 2)
         o["total"] = round(o["gpu"] + o["api"], 2)
     return out
+
+
+def customer_compute(db: Session, since: date | None = None) -> list[dict]:
+    """Compute cost per customer (usage -> project -> customer) and its share of that customer's monthly revenue."""
+    from .finance import customer_monthly_revenue
+    rt = rates(db)
+    projects = {p.id: p for p in db.scalars(select(m.Project))}
+    by_cust: dict[int, float] = defaultdict(float)
+    q = select(m.ComputeUsage).where(m.ComputeUsage.project_id.is_not(None))
+    if since:
+        q = q.where(m.ComputeUsage.day >= since)
+    for u in db.scalars(q):
+        r = rt.get(u.resource)
+        p = projects.get(u.project_id)
+        if r and p:
+            by_cust[p.customer_id] += u.quantity * r.rate_usd
+    out = []
+    for cid, cost in by_cust.items():
+        c = db.get(m.Customer, cid)
+        rev = customer_monthly_revenue(db, c)
+        out.append({"customer": c.name, "compute_usd": round(cost, 2), "monthly_revenue_usd": rev,
+                    "compute_pct_of_revenue": round(cost / rev * 100, 1) if rev else None})
+    return sorted(out, key=lambda x: -x["compute_usd"])

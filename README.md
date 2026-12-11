@@ -27,7 +27,7 @@ Planned/roadmap only: remaining domains (see blueprint §5, §15), attendance/on
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
 uvicorn backend.app.main:app --port 8000      # auto-seeds data/aurelis.db on first start
 open http://localhost:8000
-pytest -q                                     # 44 tests: commitment logic, permissions, approval gates, audit, simulator, twin, features, assets
+pytest -q                                     # 49 tests: commitment logic, permissions, approval gates, audit, simulator, twin, sprints, timesheets, features
 scripts/e2e.sh [shots/]                       # browser smoke: 8 roles × every page & tab in Chromium, fails on any console/HTTP error
 ```
 Reset the workspace: Administration → Policies → *Reset workspace* (founder) or `python -m backend.app.seed`.
@@ -60,4 +60,6 @@ Implemented in code: EventBridge publish with inline fallback, Bedrock converse 
 ## Known limitations
 The role switcher is not authentication (replace with Cognito). SQLite single-node. Template AI provider is rule-based. Currency is USD only.
 Estimates (effort, GPU/API usage) are user inputs; recommendations are decision support, not guarantees. Reused code: none; built with FastAPI, SQLAlchemy, Pydantic and vanilla JS.
-See `docs/architecture.md`.
+See `docs/architecture.md` and the diagram below. Demo video script: `docs/DEMO_VIDEO_SCRIPT.md`.
+
+![Architecture](docs/architecture.svg)

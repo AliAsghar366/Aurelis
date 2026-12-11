@@ -413,7 +413,28 @@ def project_detail(pid: int, actor: Actor = Depends(require("view.projects")), d
             "tasks": [to_dict(t, {"assignee": emp.get(t.assignee_id)}) for t in db.scalars(select(m.Task).where(m.Task.project_id == pid).order_by(m.Task.id))],
             "assignments": [to_dict(a, {"employee": emp.get(a.employee_id)}) for a in db.scalars(select(m.Assignment).where(m.Assignment.project_id == pid, m.Assignment.status != "cancelled"))],
             "financials": fin.project_financials(db, p) if can_fin else None,
-            "compute": compute_svc.project_compute(db, p) if can_fin or actor.role == "ai_lead" else None}
+            "compute": compute_svc.project_compute(db, p) if can_fin or actor.role == "ai_lead" else None,
+            "sprints": sprint_plan(db, p)}
+
+
+SPRINT_DAYS = 14
+
+
+def sprint_plan(db: Session, p: m.Project) -> list[dict]:
+    """Deterministic 2-week sprints across the project window; a task belongs to the sprint containing its
+    due date (or its milestone's due date)."""
+    ms_due = {x.id: x.due for x in db.scalars(select(m.Milestone).where(m.Milestone.project_id == p.id))}
+    tasks = list(db.scalars(select(m.Task).where(m.Task.project_id == p.id)))
+    out, start, n, t = [], p.start, 1, today()
+    while start <= p.end:
+        end = min(start + timedelta(days=SPRINT_DAYS - 1), p.end)
+        inside = [x for x in tasks if (x.due or ms_due.get(x.milestone_id)) and start <= (x.due or ms_due.get(x.milestone_id)) <= end]
+        done = sum(1 for x in inside if x.status == "done")
+        out.append({"n": n, "start": start.isoformat(), "end": end.isoformat(), "tasks": len(inside), "done": done,
+                    "hours": round(sum(x.est_hours for x in inside), 1),
+                    "status": "done" if end < t else "current" if start <= t <= end else "planned"})
+        start, n = end + timedelta(days=1), n + 1
+    return out
 
 
 class TaskIn(BaseModel):
@@ -631,6 +652,7 @@ def compute_overview(actor: Actor = Depends(require("view.ai")), db: Session = D
     return {"rates": [to_dict(r) for r in db.scalars(select(m.ComputeRate))], "series": compute_svc.monthly_series(db),
             "projects": [{"project": p.name, **compute_svc.project_compute(db, p)} for p in db.scalars(select(m.Project).where(m.Project.status == "active"))],
             "spend_30d_usd": compute_svc.usage_cost(db, since=t - timedelta(days=30)),
+            "customers": compute_svc.customer_compute(db, since=t - timedelta(days=30)),
             "source": "compute_usage records x configured rates"}
 
 
@@ -1144,3 +1166,79 @@ def promote_prompt(pid: int, actor: Actor = Depends(require("ai.write")), db: Se
     audit(db, actor.label, "prompt.promoted", "prompt", p.id, {"name": p.name, "version": p.version, "pass_rate": p.pass_rate})
     db.commit()
     return to_dict(p)
+
+
+# ------------------------------------------------------------------ timesheets
+class TimeIn(BaseModel):
+    employee_id: int
+    project_id: int
+    day: date
+    hours: float = Field(gt=0, le=12)
+
+
+@router.get("/timesheets")
+def timesheets(week_start: Optional[date] = None, actor: Actor = Depends(require("view.workforce")), db: Session = Depends(get_db)):
+    ws = week_start or (today() - timedelta(days=today().weekday()))
+    we = ws + timedelta(days=6)
+    emp = {e.id: e.name for e in db.scalars(select(m.Employee))}
+    prj = {x.id: x.name for x in db.scalars(select(m.Project))}
+    rows: dict = {}
+    for te in db.scalars(select(m.TimeEntry).where(m.TimeEntry.day >= ws, m.TimeEntry.day <= we)):
+        r = rows.setdefault((te.employee_id, te.project_id), {"employee": emp.get(te.employee_id), "project": prj.get(te.project_id),
+                                                             "days": [0.0] * 7, "total": 0.0})
+        r["days"][(te.day - ws).days] += te.hours
+        r["total"] += te.hours
+    out = sorted(rows.values(), key=lambda r: (r["employee"] or "", r["project"] or ""))
+    for r in out:
+        r["days"] = [round(d, 2) for d in r["days"]]
+        r["total"] = round(r["total"], 2)
+    return {"week_start": ws.isoformat(), "week_end": we.isoformat(), "rows": out,
+            "total_hours": round(sum(r["total"] for r in out), 2), "source": "time_entries"}
+
+
+@router.post("/time-entries", status_code=201)
+def log_time(body: TimeIn, actor: Actor = Depends(require("task.write")), db: Session = Depends(get_db)):
+    get_or_404(db, m.Employee, body.employee_id)
+    get_or_404(db, m.Project, body.project_id)
+    if body.day > today():
+        raise HTTPException(422, "Time cannot be logged for a future day")
+    logged = db.scalar(select(func.coalesce(func.sum(m.TimeEntry.hours), 0)).where(
+        m.TimeEntry.employee_id == body.employee_id, m.TimeEntry.day == body.day)) or 0
+    if logged + body.hours > 16:
+        raise HTTPException(422, f"Daily limit exceeded: {logged:g}h already logged on {body.day}")
+    te = m.TimeEntry(**body.model_dump())
+    db.add(te)
+    db.flush()
+    audit(db, actor.label, "time.logged", "time_entry", te.id, body.model_dump())
+    db.commit()
+    return to_dict(te)
+
+
+# ------------------------------------------------------------------ measured impact (blueprint §14)
+@router.get("/impact")
+def impact(actor: Actor = Depends(require("view.overview")), db: Session = Depends(get_db)):
+    import time
+    approvals = list(db.scalars(select(m.Approval)))
+    tasks = list(db.scalars(select(m.Task).join(m.Project).where(m.Project.status == "active")))
+    complete = [t for t in tasks if t.assignee_id and (t.due or t.milestone_id)]
+    with_dep = [t for t in tasks if t.depends_on]
+    opp = db.scalars(select(m.Opportunity).where(m.Opportunity.stage.in_(["lead", "qualified", "review"])).order_by(m.Opportunity.id.desc())).first()
+    timing = None
+    if opp:
+        t0 = time.perf_counter()
+        res = commit_svc.evaluate(db, opp)
+        timing = {"opportunity": opp.title, "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1),
+                  "checks": len(res.get("checks", [])), "recommendation": res["recommendation"]}
+        db.rollback()
+    modules = ["crm", "capacity", "projects", "compute", "finance", "approvals", "audit"]
+    return {
+        "commitment_check": timing,
+        "approvals": {"total": len(approvals), "held_for_human": sum(1 for a in approvals if a.status == "pending"),
+                      "approved": sum(1 for a in approvals if a.status in ("approved", "executed")),
+                      "rejected": sum(1 for a in approvals if a.status == "rejected")},
+        "tasks": {"total": len(tasks), "owner_and_date_pct": round(len(complete) / len(tasks) * 100, 1) if tasks else None,
+                  "with_dependencies": len(with_dep)},
+        "connected_modules_in_core_flow": len(modules),
+        "audit_events": db.scalar(select(func.count()).select_from(m.AuditEvent)),
+        "note": "Measured live from stored records; commitment timing is one fresh evaluation on this server.",
+    }

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a5fe8"/><stop offset="1" stop-color="#173fa8"/></linearGradient>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#FF9900"/></marker>
+  </defs>
+  <rect width="1200" height="720" fill="#ffffff"/>
+  <text x="40" y="52" font-size="26" font-weight="800" fill="#232F3E">AURELIS — system architecture</text>
+  <path d="M40 66 q90 20 180 0" stroke="#FF9900" stroke-width="4" fill="none" stroke-linecap="round"/>
+
+  <!-- browser -->
+  <rect x="40" y="100" width="1120" height="110" rx="16" fill="#232F3E"/>
+  <text x="64" y="132" font-size="15" font-weight="800" fill="#FF9900">BROWSER — single-page app (vanilla JS, no build step)</text>
+  <text x="64" y="160" font-size="13.5" fill="#ffffff">Command Center · Digital Twin · Approvals · BI · Projects (Gantt, sprints, Kanban) · Workforce (capacity, leave, timesheets)</text>
+  <text x="64" y="182" font-size="13.5" fill="#ffffff">AI Engineering · Research · CRM · Finance · Growth · Automation Studio · Knowledge &amp; Strategy · Governance · Features</text>
+  <text x="64" y="202" font-size="12" fill="#c8d2e0">Role switcher sends X-Persona → every permission is re-checked on the server</text>
+
+  <line x1="600" y1="212" x2="600" y2="248" stroke="#FF9900" stroke-width="3" marker-end="url(#arr)"/>
+  <text x="612" y="236" font-size="12" fill="#5f6b7a">JSON over HTTPS  /api/*</text>
+
+  <!-- API -->
+  <rect x="40" y="252" width="1120" height="250" rx="16" fill="url(#blue)"/>
+  <text x="64" y="284" font-size="15" font-weight="800" fill="#ffffff">FASTAPI BACKEND — permission check → validation → business rule → audit</text>
+  <g font-size="13" fill="#ffffff">
+    <rect x="64" y="300" width="250" height="88" rx="12" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.35)"/>
+    <text x="80" y="324" font-weight="800">Deterministic engines</text>
+    <text x="80" y="346">capacity · commitment R1–R5</text><text x="80" y="366">compute · finance · simulator</text><text x="80" y="384" fill="#dfe8ff">twin (Business Execution Graph)</text>
+    <rect x="330" y="300" width="250" height="88" rx="12" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.35)"/>
+    <text x="346" y="324" font-weight="800">Trust layer</text>
+    <text x="346" y="346">RBAC (8 roles) · approval gates</text><text x="346" y="366">executors run only after approval</text><text x="346" y="384" fill="#dfe8ff">SHA-256 hash-chained audit</text>
+    <rect x="596" y="300" width="250" height="88" rx="12" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.35)"/>
+    <text x="612" y="324" font-weight="800">AI layer (provider-agnostic)</text>
+    <text x="612" y="346">template engine locally</text><text x="612" y="366">Amazon Bedrock in AWS mode</text><text x="612" y="384" fill="#dfe8ff">schema-validated, gates enforced</text>
+    <rect x="862" y="300" width="274" height="88" rx="12" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.35)"/>
+    <text x="878" y="324" font-weight="800">Event outbox</text>
+    <text x="878" y="346">leave.approved → capacity review</text><text x="878" y="366">idempotent handlers</text><text x="878" y="384" fill="#dfe8ff">inline locally · EventBridge in AWS</text>
+    <rect x="64" y="404" width="1072" height="80" rx="12" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.3)" stroke-dasharray="6 5"/>
+    <text x="80" y="430" font-weight="800">Core flow</text>
+    <text x="80" y="454">Opportunity → Commitment check → Founder approval → Project + milestones + sprints + tasks → Skill-based allocation → confirm</text>
+    <text x="80" y="474" fill="#dfe8ff">→ compute budget guard · invoices · customer deployment / SLA · founder dashboard — each step recorded in the audit trail</text>
+  </g>
+
+  <line x1="330" y1="504" x2="330" y2="540" stroke="#FF9900" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="900" y1="504" x2="900" y2="540" stroke="#FF9900" stroke-width="3" marker-end="url(#arr)"/>
+
+  <!-- data -->
+  <rect x="40" y="544" width="580" height="140" rx="16" fill="#f4f7ff" stroke="#c9d6f5"/>
+  <text x="64" y="576" font-size="15" font-weight="800" fill="#232F3E">DATABASE — SQLAlchemy (SQLite · PostgreSQL / RDS)</text>
+  <g font-size="12.5" fill="#33456d">
+    <text x="64" y="602">people: departments · employees · users · leave · time_entries</text>
+    <text x="64" y="622">commercial: customers · opportunities · invoices · expenses · vendors · campaigns</text>
+    <text x="64" y="642">delivery: projects · milestones · tasks · assignments · support cases</text>
+    <text x="64" y="662">AI: models · versions · datasets · eval runs · deployments · incidents · prompts · compute</text>
+    <text x="64" y="680">governance: approvals · audit_events · bus_events · workflows · settings · knowledge</text>
+  </g>
+  <rect x="640" y="544" width="520" height="140" rx="16" fill="#fff7ea" stroke="#ffd9a3"/>
+  <text x="664" y="576" font-size="15" font-weight="800" fill="#232F3E">AWS MODE (AURELIS_AWS_ENABLED=1)</text>
+  <g font-size="12.5" fill="#5a3a00">
+    <text x="664" y="602">EventBridge — business event bus</text>
+    <text x="664" y="622">Lambda — capacity re-evaluation, calls back the API</text>
+    <text x="664" y="642">Bedrock — drafting, summaries, workflow compilation</text>
+    <text x="664" y="662">RDS PostgreSQL — system of record</text>
+    <text x="664" y="680" fill="#8a6a3a">Roadmap: S3 · Cognito · CloudWatch · SQS · DynamoDB</text>
+  </g>
+</svg>

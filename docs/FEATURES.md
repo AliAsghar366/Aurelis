@@ -11,16 +11,16 @@ The same catalogue is served by `GET /api/features` (`backend/app/features.py`) 
 | 3 | Commitment Intelligence | Live | Rules R1–R5 (skill capacity, margin, compute, dates, concentration) → accept / accept with conditions / reschedule / decline, with evidence and editable assumptions | Customers & CRM → Commitment check |
 | 4 | Approval Centre | Live | Role-gated decisions (commitment, capacity review, spend, customer message, model release, workflow activation); executors run only after approval | Command → Approval Centre |
 | 5 | Business Intelligence | Live | Revenue by month, customer and project economics | Command → Business Intelligence |
-| 6 | Projects & Tasks | Live | Project creation from an approved opportunity, Gantt with today marker, drag-and-drop Kanban with dependencies, skill-aware allocation with confirm step | Delivery → Projects & Tasks |
-| 7 | Workforce & Capacity | Live | Weekly utilisation from hours, approved leave and confirmed assignments; leave approval emits an absence event → automatic capacity review | Delivery → Workforce |
+| 6 | Projects & Tasks | Live | Project creation from an approved opportunity, Gantt with today marker, 2-week sprint plan, drag-and-drop Kanban with dependencies, skill-aware allocation with confirm step | Delivery → Projects & Tasks |
+| 7 | Workforce & Capacity | Live | Weekly utilisation from hours, approved leave and confirmed assignments; leave approval emits an absence event → automatic capacity review; weekly timesheets with validated logging (≤12 h/entry, ≤16 h/day, no future days) | Delivery → Workforce |
 | 8 | Operations & Vendors | Live | Vendor contracts with renewal flags, operational checklist | Delivery → Operations & Vendors |
-| 9 | AI Engineering | Live | Model registry, versions, eval gates, deployments & SLA, datasets with lineage, Compute Budget Guard (alerts only) | AI → AI Engineering |
+| 9 | AI Engineering | Live | Model registry, versions, eval gates, deployments & SLA, datasets with lineage, Compute Budget Guard (alerts only), compute cost per customer vs. revenue | AI → AI Engineering |
 | 10 | Incidents & Prompt Registry | Live | Incident timelines with status updates; prompt versions promoted only with ≥10 test cases and ≥90 % pass rate | AI → AI Engineering → Incidents & prompts |
 | 11 | Research Lab | Live | Hypothesis → experiment → finding → prototype → review → handoff, reproducibility required before review | AI → Research Lab |
 | 12 | Customers & CRM | Live | Pipeline, AI-drafted plans and quotes (labelled as AI drafts, never auto-sent), Customer 360 | Business → Customers & CRM |
 | 13 | Finance & Investor Readiness | Live | Run-rate, runway, project economics, expenses; investor snapshot marking every figure verified / estimated / missing; growth from complete months only | Business → Finance |
 | 14 | Growth & Marketing | Live | Funnel by stage and value, campaign ROI, revenue concentration | Business → Growth & Marketing |
-| 15 | Automation Studio | Live | Plain English → reviewable workflow, dry-run preview, activation via approval; customer-facing and spend steps always gated | Intelligence → Automation Studio |
+| 15 | Automation Studio | Live | Plain English → reviewable, editable workflow, dry-run preview, activation via approval; customer-facing and spend steps always gated | Intelligence → Automation Studio |
 | 16 | Knowledge & Strategy | Live | Resilience simulator (read-only, rolled back), shared sticky-note planning board, organisational memory search | Intelligence → Knowledge & Strategy |
 | 17 | Administration & Governance | Live | Backend RBAC for 8 roles, SHA-256 hash-chained audit with verification, autonomy modes, policy settings, event-bus inspector | Intelligence → Administration |
 | 18 | AURELIS Assistant | Live | Command bar (questions, workflow drafts), Ctrl+K palette across all records; template provider locally, Amazon Bedrock in AWS mode | Top bar |
@@ -42,6 +42,9 @@ The same catalogue is served by `GET /api/features` (`backend/app/features.py`) 
 
 Nothing in this repository has been deployed to an AWS account; see README → *AWS services (honest status)*.
 
+## Measured impact
+The Features page shows live measurements from `GET /api/impact`: time of a fresh commitment check, actions held for human approval, % of active tasks with an owner and date, and audit events recorded.
+
 ## Quality gates
-* `pytest -q` — 44 API/engine tests (commitment rules, RBAC, approvals, audit chain, simulator, twin, feature catalogue, asset integrity, clean output).
+* `pytest -q` — 49 API/engine tests (commitment rules, RBAC, approvals, audit chain, simulator, twin, feature catalogue, asset integrity, clean output).
 * `scripts/e2e.sh` — real Chromium walks every page and tab for all 8 roles and fails on any console error, HTTP error, missing hero or demo label.
