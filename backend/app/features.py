@@ -5,6 +5,8 @@ Served at /api/features and rendered by the Features page. Status values:
   aws-ready - code path exists and switches on with AURELIS_AWS_ENABLED=1 (not exercised in CI)
   roadmap   - designed, not implemented
 """
+import os
+
 from .core import aws_enabled
 
 STATUSES = ("live", "aws-ready", "roadmap")
@@ -57,19 +59,37 @@ FEATURES = [
 AWS_SERVICES = [
     {"key": "eventbridge", "name": "Amazon EventBridge", "role": "Business event bus (outbox → bus)", "status": "aws-ready"},
     {"key": "lambda", "name": "AWS Lambda", "role": "Capacity & commitment re-evaluation on events", "status": "aws-ready"},
-    {"key": "machine-learning", "name": "Amazon Bedrock", "role": "Drafting, summaries, workflow compilation", "status": "aws-ready"},
-    {"key": "rds", "name": "Amazon RDS (PostgreSQL)", "role": "System of record via AURELIS_DB_URL", "status": "aws-ready"},
-    {"key": "s3", "name": "Amazon S3", "role": "Datasets, model artefacts, exports", "status": "roadmap"},
+    {"key": "machine-learning", "name": "Amazon Bedrock", "role": "Plans, workflow compilation, assessment narration", "status": "aws-ready"},
+    {"key": "rds", "name": "Amazon RDS (PostgreSQL)", "role": "System of record (password in Secrets Manager)", "status": "aws-ready"},
+    {"key": "s3", "name": "Amazon S3", "role": "Signed audit-trail exports", "status": "aws-ready"},
     {"key": "cognito", "name": "Amazon Cognito", "role": "Identity & SSO", "status": "roadmap"},
-    {"key": "cloudwatch", "name": "Amazon CloudWatch", "role": "Logs, SLA metrics, alarms", "status": "roadmap"},
-    {"key": "sqs", "name": "Amazon SQS", "role": "Dead-letter queue for failed events", "status": "roadmap"},
-    {"key": "dynamodb", "name": "Amazon DynamoDB", "role": "Idempotency keys for event handlers", "status": "roadmap"},
+    {"key": "cloudwatch", "name": "Amazon CloudWatch", "role": "Event dashboard, logs, failed-event alarm", "status": "aws-ready"},
+    {"key": "sqs", "name": "Amazon SQS", "role": "Dead-letter queue for failed events", "status": "aws-ready"},
+    {"key": "dynamodb", "name": "Amazon DynamoDB", "role": "Idempotency keys for event handlers", "status": "aws-ready"},
 ]
+
+# A service shows as live when the setting that connects it is present (set by the AWS stack outputs).
+_LIVE_WHEN = {
+    "eventbridge": ("AURELIS_EVENT_BUS",), "lambda": ("AURELIS_EVENT_BUS",), "machine-learning": ("AURELIS_BEDROCK_MODEL",),
+    "rds": ("AURELIS_DB_HOST",), "s3": ("AURELIS_EXPORT_BUCKET",), "cloudwatch": ("AURELIS_AWS_STACK",),
+    "sqs": ("AURELIS_AWS_STACK",), "dynamodb": ("AURELIS_AWS_STACK",),
+}
+
+
+def _aws_services() -> list:
+    on = aws_enabled()
+    out = []
+    for svc in AWS_SERVICES:
+        need = _LIVE_WHEN.get(svc["key"])
+        live = on and need and all(os.environ.get(v) for v in need)
+        out.append({**svc, "status": "live" if live else svc["status"]})
+    return out
+
 
 EVENT_FLOW = ["eventbridge", "lambda", "machine-learning", "rds"]
 
 
 def catalogue() -> dict:
     live_aws = aws_enabled()
-    return {"features": FEATURES, "aws": AWS_SERVICES, "flow": EVENT_FLOW, "aws_enabled": live_aws,
+    return {"features": FEATURES, "aws": _aws_services(), "flow": EVENT_FLOW, "aws_enabled": live_aws,
             "counts": {s: sum(1 for f in FEATURES if f["status"] == s) for s in STATUSES}}

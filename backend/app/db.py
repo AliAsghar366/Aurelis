@@ -1,6 +1,7 @@
 """Database setup: SQLite locally; PostgreSQL / Amazon RDS in the cloud.
 
 Configuration, first match wins:
+  AURELIS_DB_SECRET_ARN + AURELIS_DB_HOST   Amazon RDS; password read from Secrets Manager at connect time (Vercel)
   AURELIS_DB_URL       full SQLAlchemy URL (e.g. postgresql+psycopg://user:pass@host:5432/aurelis)
   AURELIS_DB_SECRET    JSON {"username", "password"} as stored by RDS in AWS Secrets Manager, combined with
                        AURELIS_DB_HOST, AURELIS_DB_PORT (5432) and AURELIS_DB_NAME (aurelis); TLS is required
@@ -15,7 +16,19 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
 
+def _rds_connect():
+    """Connect to Amazon RDS with the password from Secrets Manager (fetched with temporary AWS credentials)."""
+    import psycopg
+    from .aws import secret_json
+    s = secret_json(os.environ["AURELIS_DB_SECRET_ARN"])
+    return psycopg.connect(host=os.environ["AURELIS_DB_HOST"], port=int(os.environ.get("AURELIS_DB_PORT", "5432")),
+                           dbname=os.environ.get("AURELIS_DB_NAME", "aurelis"), user=s["username"], password=s["password"],
+                           sslmode="require", connect_timeout=10)
+
+
 def _db_url() -> str:
+    if os.environ.get("AURELIS_DB_SECRET_ARN") and os.environ.get("AURELIS_DB_HOST"):
+        return "postgresql+psycopg://"
     if os.environ.get("AURELIS_DB_URL"):
         return os.environ["AURELIS_DB_URL"]
     if os.environ.get("AURELIS_DB_SECRET") and os.environ.get("AURELIS_DB_HOST"):
@@ -36,6 +49,8 @@ if DB_URL.startswith("sqlite"):
     @event.listens_for(engine, "connect")
     def _fk_on(dbapi_conn, _):  # enforce foreign keys (blueprint: data integrity)
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
+elif DB_URL == "postgresql+psycopg://":  # RDS via Secrets Manager (Vercel)
+    engine = create_engine(DB_URL, creator=_rds_connect, pool_pre_ping=True, pool_size=3, max_overflow=4, pool_recycle=600)
 else:
     engine = create_engine(DB_URL, pool_pre_ping=True, pool_size=5, max_overflow=5, pool_recycle=1800)
 

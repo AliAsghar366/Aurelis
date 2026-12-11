@@ -1,0 +1,412 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AURELIS on Vercel + AWS. The app runs on Vercel; this stack adds the AWS services it uses.
+  Vercel authenticates with short-lived OIDC tokens (no AWS keys stored on Vercel). Database
+  and callback passwords live in AWS Secrets Manager.
+
+Parameters:
+  VercelTeamSlug:
+    Type: String
+    Default: acme-6235
+    Description: Vercel team slug (the OIDC issuer is https://oidc.vercel.com/<slug>)
+  VercelProject:
+    Type: String
+    Default: aurelis
+  AppUrl:
+    Type: String
+    Default: https://aurelis-rust.vercel.app
+    Description: Production URL the Lambda calls back
+    AllowedPattern: "^https://[a-z0-9.-]+$"
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set to false if this account already has the Vercel OIDC provider for this team
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC for the database (the default VPC is fine)
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: At least two subnets in different Availability Zones
+  BedrockModelId:
+    Type: String
+    Default: us.amazon.nova-lite-v1:0
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional - email for the failed-event alarm and the budget alert
+  BudgetUsd:
+    Type: Number
+    Default: 10
+
+Conditions:
+  MakeOidc: !Equals [!Ref CreateOidcProvider, "true"]
+  HasEmail: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Resources:
+  # ------------------------------------------------------------------ identity: Vercel -> AWS (OIDC)
+  VercelOidc:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeOidc
+    Properties:
+      Url: !Sub https://oidc.vercel.com/${VercelTeamSlug}
+      ClientIdList: [!Sub "https://vercel.com/${VercelTeamSlug}"]
+
+  VercelRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Assumed by the AURELIS production deployment on Vercel through OIDC
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument: !Sub |
+        {"Version": "2012-10-17", "Statement": [{"Effect": "Allow",
+          "Principal": {"Federated": "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/oidc.vercel.com/${VercelTeamSlug}"},
+          "Action": "sts:AssumeRoleWithWebIdentity",
+          "Condition": {"StringEquals": {
+            "oidc.vercel.com/${VercelTeamSlug}:aud": "https://vercel.com/${VercelTeamSlug}",
+            "oidc.vercel.com/${VercelTeamSlug}:sub": "owner:${VercelTeamSlug}:project:${VercelProject}:environment:production"}}}]}
+      Policies:
+        - PolicyName: aurelis-app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/*
+                  - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/*
+              - Effect: Allow
+                Action: events:PutEvents
+                Resource: !GetAtt EventBus.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!GetAtt Database.MasterUserSecret.SecretArn, !Ref InternalSecret]
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: !Sub ${ExportBucket.Arn}/audit/*
+
+  # ------------------------------------------------------------------ database (Amazon RDS PostgreSQL)
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: AURELIS PostgreSQL - Vercel functions have no fixed IPs; access needs the password and TLS
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          CidrIp: 0.0.0.0/0
+
+  DbSubnets:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: AURELIS database subnets
+      SubnetIds: !Ref SubnetIds
+
+  DbParams:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Description: AURELIS - TLS required for every connection
+      Family: postgres17
+      Parameters:
+        rds.force_ssl: "1"
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: postgres
+      EngineVersion: "17"
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: "20"
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: aurelis
+      MasterUsername: aurelis_admin
+      ManageMasterUserPassword: true
+      DBParameterGroupName: !Ref DbParams
+      DBSubnetGroupName: !Ref DbSubnets
+      VPCSecurityGroups: [!Ref DbSecurityGroup]
+      PubliclyAccessible: true
+      BackupRetentionPeriod: 0
+      MultiAZ: false
+      AutoMinorVersionUpgrade: true
+      DeletionProtection: false
+
+  InternalSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Shared secret the event Lambda sends when it calls AURELIS back
+      GenerateSecretString:
+        PasswordLength: 40
+        ExcludePunctuation: true
+
+  # ------------------------------------------------------------------ events: EventBridge -> Lambda (+ SQS DLQ, DynamoDB idempotency)
+  EventBus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub ${AWS::StackName}-bus
+
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  DeadLetterQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref DeadLetterQueue]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: events.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: !GetAtt DeadLetterQueue.Arn
+            Condition:
+              ArnEquals: {aws:SourceArn: !GetAtt EventsRule.Arn}
+
+  IdempotencyTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: event_id, AttributeType: S}]
+      KeySchema: [{AttributeName: event_id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires_at, Enabled: true}
+      SSESpecification: {SSEEnabled: true}
+
+  FnRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: aurelis-events
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref InternalSecret
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: !GetAtt IdempotencyTable.Arn
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt DeadLetterQueue.Arn
+
+  FnLogs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-events
+      RetentionInDays: 7
+
+  EventsFn:
+    Type: AWS::Lambda::Function
+    DependsOn: FnLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-events
+      Description: Re-evaluates capacity and commitments when AURELIS publishes a business event
+      Runtime: python3.12
+      Handler: index.handler
+      Architectures: [arm64]
+      Timeout: 30
+      MemorySize: 256
+      Role: !GetAtt FnRole.Arn
+      Environment:
+        Variables:
+          APP_URL: !Ref AppUrl
+          SECRET_ARN: !Ref InternalSecret
+          TABLE: !Ref IdempotencyTable
+      Code:
+        ZipFile: |
+          import json, os, time, urllib.error, urllib.request
+          import boto3
+
+          ddb = boto3.client("dynamodb")
+          _secret = {}
+
+
+          def _key():
+              if "v" not in _secret:
+                  _secret["v"] = boto3.client("secretsmanager").get_secret_value(SecretId=os.environ["SECRET_ARN"])["SecretString"]
+              return _secret["v"]
+
+
+          def _metric(name, event_type):
+              # CloudWatch embedded metric format: becomes a metric without extra API calls
+              print(json.dumps({"_aws": {"Timestamp": int(time.time() * 1000), "CloudWatchMetrics": [
+                  {"Namespace": "AURELIS", "Dimensions": [["EventType"]], "Metrics": [{"Name": name, "Unit": "Count"}]}]},
+                  "EventType": event_type, name: 1}))
+
+
+          def handler(event, context):
+              detail = event.get("detail") or {}
+              eid = detail.get("event_id")
+              etype = event.get("detail-type", "unknown")
+              if eid is None:
+                  return {"skipped": "no event_id"}
+              key = {"event_id": {"S": str(eid)}}
+              if "Item" in ddb.get_item(TableName=os.environ["TABLE"], Key=key, ConsistentRead=True):
+                  _metric("DuplicatesSkipped", etype)
+                  return {"duplicate": eid}
+              url = f"{os.environ['APP_URL']}/api/internal/events/{int(eid)}/process"
+              req = urllib.request.Request(url, data=b"{}", method="POST",
+                                           headers={"X-Aurelis-Secret": _key(), "Content-Type": "application/json"})
+              for attempt in range(3):  # the event may reach us before the app's transaction commits
+                  try:
+                      with urllib.request.urlopen(req, timeout=15) as r:
+                          body = json.loads(r.read() or b"{}")
+                      break
+                  except urllib.error.HTTPError as e:
+                      if e.code == 404 and attempt < 2:
+                          time.sleep(1.5 * (attempt + 1))
+                          continue
+                      _metric("EventsFailed", etype)
+                      raise
+              ddb.put_item(TableName=os.environ["TABLE"], Item={**key, "type": {"S": etype},
+                           "expires_at": {"N": str(int(time.time()) + 7 * 86400)}})
+              _metric("EventsProcessed", etype)
+              return {"event_id": eid, **body}
+
+  FnAsyncConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref EventsFn
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 2
+      DestinationConfig:
+        OnFailure: {Destination: !GetAtt DeadLetterQueue.Arn}
+
+  EventsRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub ${AWS::StackName}-events
+      EventBusName: !Ref EventBus
+      EventPattern: {source: [aurelis.app]}
+      Targets:
+        - Id: events-fn
+          Arn: !GetAtt EventsFn.Arn
+          DeadLetterConfig: {Arn: !GetAtt DeadLetterQueue.Arn}
+          RetryPolicy: {MaximumRetryAttempts: 4, MaximumEventAgeInSeconds: 3600}
+
+  EventsFnPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref EventsFn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt EventsRule.Arn
+
+  # ------------------------------------------------------------------ exports (Amazon S3)
+  ExportBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      LifecycleConfiguration:
+        Rules: [{Id: expire-exports, Status: Enabled, ExpirationInDays: 30}]
+
+  ExportBucketTls:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ExportBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt ExportBucket.Arn, !Sub "${ExportBucket.Arn}/*"]
+            Condition: {Bool: {aws:SecureTransport: "false"}}
+
+  # ------------------------------------------------------------------ monitoring (Amazon CloudWatch) and cost guard
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasEmail
+    Properties:
+      Subscription: [{Protocol: email, Endpoint: !Ref AlertEmail}]
+
+  FailedEventsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: An AURELIS business event could not be processed and is waiting in the dead-letter queue
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{Name: QueueName, Value: !GetAtt DeadLetterQueue.QueueName}]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasEmail, [!Ref AlertTopic], !Ref AWS::NoValue]
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub ${AWS::StackName}
+      DashboardBody: !Sub |
+        {"widgets": [
+          {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {"title": "Business events", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+            "metrics": [["AWS/Events", "MatchedEvents", "EventBusName", "${EventBus.Name}", "RuleName", "${AWS::StackName}-events"], ["AWS/Lambda", "Invocations", "FunctionName", "${EventsFn}"], ["AWS/Lambda", "Errors", "FunctionName", "${EventsFn}"]]}},
+          {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {"title": "Failed events waiting (SQS dead-letter queue)", "region": "${AWS::Region}", "stat": "Maximum", "period": 300,
+            "metrics": [["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", "${DeadLetterQueue.QueueName}"]]}},
+          {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "Database (RDS)", "region": "${AWS::Region}", "stat": "Average", "period": 300,
+            "metrics": [["AWS/RDS", "CPUUtilization", "DBInstanceIdentifier", "${Database}"], ["AWS/RDS", "DatabaseConnections", "DBInstanceIdentifier", "${Database}"]]}},
+          {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "Lambda duration (ms) and idempotency writes", "region": "${AWS::Region}", "period": 300,
+            "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${EventsFn}", {"stat": "Average"}], ["AWS/DynamoDB", "ConsumedWriteCapacityUnits", "TableName", "${IdempotencyTable}", {"stat": "Sum", "yAxis": "right"}]]}}
+        ]}
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Condition: HasEmail
+    Properties:
+      Budget:
+        BudgetName: !Sub ${AWS::StackName}-budget
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: !Ref BudgetUsd, Unit: USD}
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt VercelRole.Arn
+  DbHost:
+    Value: !GetAtt Database.Endpoint.Address
+  DbSecretArn:
+    Value: !GetAtt Database.MasterUserSecret.SecretArn
+  InternalSecretArn:
+    Value: !Ref InternalSecret
+  EventBusName:
+    Value: !Ref EventBus
+  ExportBucket:
+    Value: !Ref ExportBucket
+  BedrockModelId:
+    Value: !Ref BedrockModelId
+  DashboardUrl:
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${AWS::StackName}

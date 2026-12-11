@@ -64,16 +64,17 @@ def provider_name() -> str:
     return "template"
 
 
+def _bedrock_text(system: str, prompt: str, max_tokens: int) -> str:
+    from .. import aws
+    resp = aws.client("bedrock-runtime", slow=True).converse(
+        modelId=os.environ["AURELIS_BEDROCK_MODEL"], system=[{"text": system}],
+        messages=[{"role": "user", "content": [{"text": prompt}]}],
+        inferenceConfig={"maxTokens": max_tokens, "temperature": 0.2})
+    return resp["output"]["message"]["content"][0]["text"]
+
+
 def _bedrock_json(system: str, prompt: str) -> dict:
-    import boto3
-    from botocore.config import Config
-    client = boto3.client("bedrock-runtime", region_name=os.environ.get("AWS_REGION", "us-east-1"),
-                          config=Config(connect_timeout=5, read_timeout=30, retries={"max_attempts": 2}))
-    resp = client.converse(modelId=os.environ["AURELIS_BEDROCK_MODEL"],
-                           system=[{"text": system}],
-                           messages=[{"role": "user", "content": [{"text": prompt}]}],
-                           inferenceConfig={"maxTokens": 2000, "temperature": 0.2})
-    text = resp["output"]["message"]["content"][0]["text"]
+    text = _bedrock_text(system, prompt, 2000)
     match = re.search(r"\{.*\}", text, re.S)
     if not match:
         raise ValueError("model returned no JSON object")
@@ -226,6 +227,31 @@ def narrate_assessment(a: dict, opp_title: str) -> str:
         lines.append(f"Suggested delivery date: {a['suggested_date']}.")
     lines.append("Rules applied: " + ", ".join(a.get("rule_ids", [])) + ". Estimates are based on stored records; a person makes the final decision.")
     return " ".join(lines)
+
+
+_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers(text: str) -> set:
+    return {n.replace(",", "").rstrip(".") for n in _NUM.findall(text)}
+
+
+def narrate_assessment_ai(a: dict, opp_title: str) -> tuple[str, str]:
+    """Bedrock rewrites the template summary in plain business language. Guard: every number in the AI text
+    must already appear in the deterministic summary, otherwise the template is used."""
+    base = narrate_assessment(a, opp_title)
+    if provider_name() == "template":
+        return base, "template summary of deterministic result"
+    try:
+        text = _bedrock_text(
+            "You rewrite delivery-risk assessments for a founder. Keep every figure exactly as given, add no new "
+            "numbers, dates or facts, keep the recommendation unchanged. 3-5 short sentences, no markdown.",
+            base, 400).strip()
+        if text and _numbers(text) <= _numbers(base):
+            return text, provider_name() + " (numbers checked against deterministic result)"
+    except Exception:
+        pass
+    return base, "template summary of deterministic result"
 
 
 def draft_quote(customer_name: str, opp, assessment: Optional[dict]) -> dict:

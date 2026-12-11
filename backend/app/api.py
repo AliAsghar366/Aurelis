@@ -1,4 +1,5 @@
 """REST API. Every mutation: permission check (backend) -> validation -> audit."""
+import hmac
 import os
 import re
 from datetime import date, datetime, timedelta
@@ -50,6 +51,7 @@ def pending_count(db: Session) -> int:
 def meta(db: Session = Depends(get_db)):
     return {"app": "AURELIS", "company": "NUVIO AI",
             "today": today().isoformat(), "ai_provider": ai.provider_name(), "aws_enabled": aws_enabled(),
+            "s3_export": aws_enabled() and bool(os.environ.get("AURELIS_EXPORT_BUCKET")),
             "autonomy_mode": get_setting(db, "autonomy_mode")["mode"],
             "pkr_per_usd": get_setting(db, "pkr_per_usd")["value"]}
 
@@ -272,8 +274,11 @@ def commitment_check(oid: int, body: AssumptionsIn = AssumptionsIn(), actor: Act
                      db: Session = Depends(get_db)):
     o = get_or_404(db, m.Opportunity, oid)
     res = commit_svc.evaluate(db, o, body.model_dump(exclude={"persist"}))
-    res["explanation"] = ai.narrate_assessment(res, o.title)
-    res["explanation_source"] = "template summary of deterministic result"
+    if body.persist:  # saved checks get the Bedrock narration; what-if slider previews stay instant
+        res["explanation"], res["explanation_source"] = ai.narrate_assessment_ai(res, o.title)
+    else:
+        res["explanation"] = ai.narrate_assessment(res, o.title)
+        res["explanation_source"] = "template summary of deterministic result"
     if body.persist and o.stage in ("lead", "qualified", "review"):
         o.assessment = res
         audit(db, actor.label, "recommendation.generated", "opportunity", o.id,
@@ -903,6 +908,29 @@ def audit_verify(actor: Actor = Depends(require("view.admin")), db: Session = De
     return verify_audit_chain(db)
 
 
+@router.post("/admin/export")
+def export_audit(actor: Actor = Depends(require("view.admin")), db: Session = Depends(get_db)):
+    """Write the full hash-chained audit trail to Amazon S3 (encrypted) and return a 15-minute download link."""
+    bucket = os.environ.get("AURELIS_EXPORT_BUCKET")
+    if not bucket or not aws_enabled():
+        raise HTTPException(409, "S3 export is not connected on this deployment")
+    import json as _json
+    from . import aws
+    events = [to_dict(a) for a in db.scalars(select(m.AuditEvent).order_by(m.AuditEvent.id))]
+    body = _json.dumps({"exported_at": datetime.utcnow().isoformat() + "Z", "exported_by": actor.label,
+                        "chain": verify_audit_chain(db), "events": events}, default=str, indent=1).encode()
+    key = f"audit/aurelis-audit-{datetime.utcnow():%Y%m%dT%H%M%SZ}.json"
+    try:
+        s3 = aws.client("s3")
+        s3.put_object(Bucket=bucket, Key=key, Body=body, ContentType="application/json", ServerSideEncryption="AES256")
+        url = s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": key}, ExpiresIn=900)
+    except Exception:
+        raise HTTPException(502, "Could not write the export to S3")
+    audit(db, actor.label, "audit.exported", "audit", None, {"bucket": bucket, "key": key, "events": len(events)})
+    db.commit()
+    return {"bucket": bucket, "key": key, "events": len(events), "bytes": len(body), "url": url, "expires_in_s": 900}
+
+
 @router.get("/events")
 def bus_events(actor: Actor = Depends(require("view.admin")), db: Session = Depends(get_db)):
     return [to_dict(e) for e in db.scalars(select(m.BusEvent).order_by(m.BusEvent.id.desc()).limit(30))]
@@ -1008,7 +1036,13 @@ def admin_reset(actor: Actor = Depends(require("view.admin")), db: Session = Dep
 def internal_process(eid: int, x_aurelis_secret: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
     """Callback used by the AWS Lambda behind the EventBridge rule (shared-secret protected)."""
     secret = os.environ.get("AURELIS_INTERNAL_SECRET")
-    if not secret or x_aurelis_secret != secret:
+    if not secret and os.environ.get("AURELIS_INTERNAL_SECRET_ARN"):
+        from .aws import secret as aws_secret
+        try:
+            secret = aws_secret(os.environ["AURELIS_INTERNAL_SECRET_ARN"])
+        except Exception:
+            secret = None
+    if not secret or not x_aurelis_secret or not hmac.compare_digest(x_aurelis_secret, secret):
         raise HTTPException(403, "Forbidden")
     ev = get_or_404(db, m.BusEvent, eid)
     did = process_event(db, ev)

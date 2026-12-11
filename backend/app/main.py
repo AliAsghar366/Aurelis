@@ -6,9 +6,13 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import select
+import threading
+
+from sqlalchemy import select, text
+from starlette.concurrency import run_in_threadpool
 
 from .db import Base, engine, SessionLocal
+from .aws import set_request_token
 from .api import router
 from .api_extra import router as extra_router
 from . import models as m
@@ -20,14 +24,34 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
 
 def init_db() -> None:
-    """Create tables and load the starting workspace once (safe to call repeatedly)."""
-    Base.metadata.create_all(engine)
-    with SessionLocal() as db:
-        empty = db.scalar(select(m.User).limit(1)) is None
-    if empty:
-        from .seed import seed_database
-        seed_database(reset=False)
-        log.info("Seeded initial workspace data")
+    """Create tables and load the starting workspace once (safe to call repeatedly and concurrently)."""
+    lock = None
+    if engine.dialect.name == "postgresql":  # several serverless instances may start at once
+        lock = engine.connect()
+        lock.execute(text("SELECT pg_advisory_lock(424242)"))
+    try:
+        Base.metadata.create_all(engine)
+        with SessionLocal() as db:
+            empty = db.scalar(select(m.User).limit(1)) is None
+        if empty:
+            from .seed import seed_database
+            seed_database(reset=False)
+            log.info("Seeded initial workspace data")
+    finally:
+        if lock is not None:
+            lock.execute(text("SELECT pg_advisory_unlock(424242)"))
+            lock.close()
+
+
+_ready = {"done": False}
+_init_lock = threading.Lock()
+
+
+def init_db_once() -> None:
+    with _init_lock:
+        if not _ready["done"]:
+            init_db()
+            _ready["done"] = True
 
 
 def create_app() -> FastAPI:
@@ -41,7 +65,15 @@ def create_app() -> FastAPI:
 
     @app.on_event("startup")
     def _startup():
-        init_db()
+        if not os.environ.get("VERCEL"):
+            init_db()
+
+    @app.middleware("http")
+    async def _vercel_aws(request: Request, call_next):
+        set_request_token(request.headers.get("x-vercel-oidc-token"))
+        if os.environ.get("VERCEL") and not _ready["done"] and request.url.path.startswith("/api"):
+            await run_in_threadpool(init_db_once)
+        return await call_next(request)
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception):
@@ -58,5 +90,3 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-if os.environ.get("VERCEL"):  # serverless: lifespan hooks may not run, so prepare the database on load
-    init_db()
