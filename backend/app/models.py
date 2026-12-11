@@ -1,0 +1,362 @@
+"""Business Execution Graph: core entities from blueprint section 10."""
+from datetime import date, datetime
+from typing import Optional
+from sqlalchemy import String, Integer, Float, Date, DateTime, Boolean, ForeignKey, JSON, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from .db import Base
+
+
+def _now():
+    return datetime.utcnow()
+
+
+class Department(Base):
+    __tablename__ = "departments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+
+
+class Employee(Base):
+    __tablename__ = "employees"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    title: Mapped[str] = mapped_column(String(80))
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"))
+    skills: Mapped[dict] = mapped_column(JSON, default=dict)  # {"nlp": 4, ...} level 1-5
+    weekly_hours: Mapped[float] = mapped_column(Float, default=40)
+    hourly_cost_usd: Mapped[float] = mapped_column(Float, default=25)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    department: Mapped[Department] = relationship()
+
+
+class User(Base):
+    """Demo persona (synthetic). Maps to a role with backend-enforced permissions."""
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    role: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(80))
+    employee_id: Mapped[Optional[int]] = mapped_column(ForeignKey("employees.id"), nullable=True)
+
+
+class Leave(Base):
+    __tablename__ = "leaves"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending/approved/rejected
+    employee: Mapped[Employee] = relationship()
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    industry: Mapped[str] = mapped_column(String(60))
+    tier: Mapped[str] = mapped_column(String(20), default="standard")
+    mrr_usd: Mapped[float] = mapped_column(Float, default=0)  # SaaS subscription revenue
+    status: Mapped[str] = mapped_column(String(20), default="active")  # lead/active/churned
+    contact: Mapped[str] = mapped_column(String(120), default="")
+
+
+class Opportunity(Base):
+    __tablename__ = "opportunities"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    title: Mapped[str] = mapped_column(String(160))
+    requirements: Mapped[str] = mapped_column(Text, default="")
+    value_usd: Mapped[float] = mapped_column(Float)
+    target_date: Mapped[date] = mapped_column(Date)
+    # lead -> qualified -> review -> committed -> won(project created) | declined | lost
+    stage: Mapped[str] = mapped_column(String(20), default="lead")
+    effort: Mapped[dict] = mapped_column(JSON, default=dict)  # {"nlp": 180, ...} hours
+    est_gpu_hours: Mapped[float] = mapped_column(Float, default=0)
+    est_api_mtokens: Mapped[float] = mapped_column(Float, default=0)
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    assessment: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    plan_draft: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    synthetic: Mapped[bool] = mapped_column(Boolean, default=True)
+    created: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    customer: Mapped[Customer] = relationship()
+
+
+class Project(Base):
+    __tablename__ = "projects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    opportunity_id: Mapped[Optional[int]] = mapped_column(ForeignKey("opportunities.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
+    contract_value_usd: Mapped[float] = mapped_column(Float, default=0)
+    compute_budget_usd: Mapped[float] = mapped_column(Float, default=0)
+    budget_usd: Mapped[float] = mapped_column(Float, default=0)  # total cost budget
+    description: Mapped[str] = mapped_column(Text, default="")
+    customer: Mapped[Customer] = relationship()
+
+
+class Milestone(Base):
+    __tablename__ = "milestones"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    name: Mapped[str] = mapped_column(String(160))
+    due: Mapped[date] = mapped_column(Date)
+    done: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    milestone_id: Mapped[Optional[int]] = mapped_column(ForeignKey("milestones.id"), nullable=True)
+    title: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), default="todo")  # todo/in_progress/review/done
+    priority: Mapped[str] = mapped_column(String(10), default="medium")
+    assignee_id: Mapped[Optional[int]] = mapped_column(ForeignKey("employees.id"), nullable=True)
+    skill: Mapped[str] = mapped_column(String(40), default="")
+    est_hours: Mapped[float] = mapped_column(Float, default=8)
+    due: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    depends_on: Mapped[Optional[int]] = mapped_column(ForeignKey("tasks.id"), nullable=True)
+
+
+class Assignment(Base):
+    __tablename__ = "assignments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    skill: Mapped[str] = mapped_column(String(40), default="")
+    hours_per_week: Mapped[float] = mapped_column(Float)
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(20), default="proposed")  # proposed/confirmed/cancelled
+
+
+class TimeEntry(Base):
+    __tablename__ = "time_entries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"))
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"))
+    day: Mapped[date] = mapped_column(Date)
+    hours: Mapped[float] = mapped_column(Float)
+
+
+class ComputeRate(Base):
+    __tablename__ = "compute_rates"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    resource: Mapped[str] = mapped_column(String(40), unique=True)  # gpu_a100_hour, api_mtokens, ...
+    unit: Mapped[str] = mapped_column(String(40))
+    rate_usd: Mapped[float] = mapped_column(Float)
+    kind: Mapped[str] = mapped_column(String(10), default="gpu")  # gpu / api / storage
+
+
+class ComputeUsage(Base):
+    __tablename__ = "compute_usage"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    resource: Mapped[str] = mapped_column(String(40), ForeignKey("compute_rates.resource"))
+    quantity: Mapped[float] = mapped_column(Float)
+    day: Mapped[date] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    amount_usd: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(20), default="issued")  # scheduled/issued/paid/overdue
+    issue_date: Mapped[date] = mapped_column(Date)
+    due_date: Mapped[date] = mapped_column(Date)
+    paid_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+
+
+class Expense(Base):
+    __tablename__ = "expenses"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    category: Mapped[str] = mapped_column(String(40))
+    amount_usd: Mapped[float] = mapped_column(Float)
+    day: Mapped[date] = mapped_column(Date)
+    description: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Dataset(Base):
+    __tablename__ = "datasets"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    version: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(200))
+    lineage: Mapped[str] = mapped_column(String(300), default="")
+    approved: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ModelRecord(Base):
+    __tablename__ = "models"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    intended_use: Mapped[str] = mapped_column(String(300), default="")
+    status: Mapped[str] = mapped_column(String(20), default="development")  # development/staging/production/retired
+
+
+class ModelVersion(Base):
+    __tablename__ = "model_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    model_id: Mapped[int] = mapped_column(ForeignKey("models.id"))
+    version: Mapped[str] = mapped_column(String(20))
+    dataset_id: Mapped[Optional[int]] = mapped_column(ForeignKey("datasets.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="candidate")  # candidate/ready/released
+    created: Mapped[date] = mapped_column(Date)
+    model: Mapped[ModelRecord] = relationship()
+
+
+class EvalRun(Base):
+    __tablename__ = "eval_runs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    model_version_id: Mapped[int] = mapped_column(ForeignKey("model_versions.id"))
+    benchmark: Mapped[str] = mapped_column(String(80))
+    quality: Mapped[float] = mapped_column(Float)  # 0..1 (e.g. F1)
+    latency_ms: Mapped[float] = mapped_column(Float)
+    cost_per_1k_usd: Mapped[float] = mapped_column(Float)
+    day: Mapped[date] = mapped_column(Date)
+    context: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Deployment(Base):
+    __tablename__ = "deployments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    project_id: Mapped[Optional[int]] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    model_version_id: Mapped[Optional[int]] = mapped_column(ForeignKey("model_versions.id"), nullable=True)
+    environment: Mapped[str] = mapped_column(String(30), default="staging")
+    status: Mapped[str] = mapped_column(String(20), default="planned")  # planned/live/degraded/retired
+    sla_uptime_target: Mapped[float] = mapped_column(Float, default=99.5)
+    uptime_30d: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+
+
+class SupportCase(Base):
+    __tablename__ = "support_cases"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    deployment_id: Mapped[Optional[int]] = mapped_column(ForeignKey("deployments.id"), nullable=True)
+    title: Mapped[str] = mapped_column(String(200))
+    severity: Mapped[str] = mapped_column(String(10), default="medium")
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    opened: Mapped[date] = mapped_column(Date)
+
+
+class Experiment(Base):
+    __tablename__ = "experiments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    hypothesis: Mapped[str] = mapped_column(String(300))
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    stage: Mapped[str] = mapped_column(String(20), default="hypothesis")  # hypothesis/experiment/finding/prototype/review/handoff
+    finding: Mapped[str] = mapped_column(String(300), default="")
+    reproducible: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Vendor(Base):
+    __tablename__ = "vendors"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(60))
+    contract_end: Mapped[date] = mapped_column(Date)
+    monthly_cost_usd: Mapped[float] = mapped_column(Float, default=0)
+    rating: Mapped[float] = mapped_column(Float, default=4.0)
+
+
+class Campaign(Base):
+    __tablename__ = "campaigns"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    channel: Mapped[str] = mapped_column(String(40))
+    budget_usd: Mapped[float] = mapped_column(Float)
+    leads: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="active")
+
+
+class KnowledgeItem(Base):
+    __tablename__ = "knowledge"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))  # sop / decision / lesson / customer_pref
+    title: Mapped[str] = mapped_column(String(160))
+    body: Mapped[str] = mapped_column(Text)
+    tags: Mapped[str] = mapped_column(String(160), default="")
+
+
+class Message(Base):
+    """Customer-facing message / quotation: only 'sent' after human approval."""
+    __tablename__ = "messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft/pending_approval/sent/rejected
+    ai_drafted: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Workflow(Base):
+    __tablename__ = "workflows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text)
+    definition: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft/tested/active
+    source: Mapped[str] = mapped_column(String(40), default="manual")
+    last_test: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+
+class Approval(Base):
+    __tablename__ = "approvals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(200))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    evidence: Mapped[dict] = mapped_column(JSON, default=dict)  # proof-carrying: trigger/input/rationale/rule
+    entity: Mapped[str] = mapped_column(String(30), default="")
+    entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    required_role: Mapped[str] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending/approved/rejected/executed/failed
+    requested_by: Mapped[str] = mapped_column(String(80), default="system")
+    decided_by: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    decision_note: Mapped[str] = mapped_column(String(300), default="")
+    result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    created: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    decided: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class AuditEvent(Base):
+    """Append-only, hash-chained audit trail."""
+    __tablename__ = "audit_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    actor: Mapped[str] = mapped_column(String(80))
+    action: Mapped[str] = mapped_column(String(60))
+    entity: Mapped[str] = mapped_column(String(30), default="")
+    entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    prev_hash: Mapped[str] = mapped_column(String(64), default="")
+    hash: Mapped[str] = mapped_column(String(64), default="")
+
+
+class BusEvent(Base):
+    """Outbox for business events (published to Amazon EventBridge when enabled)."""
+    __tablename__ = "bus_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    type: Mapped[str] = mapped_column(String(60))
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    delivery: Mapped[str] = mapped_column(String(30), default="local")  # local / eventbridge / eventbridge_failed
+    handled: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
