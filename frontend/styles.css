@@ -215,20 +215,10 @@ body{font-family:Manrope,Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-se
 /* bars on blue: dark inset track so any fill pops */
 .card .bar{height:10px;background:rgba(6,18,72,.34);box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
 .card .bar>i{position:relative;background:#fff}
-/* Option A (default) "Cobalt signal": teal / AWS amber / rose, tuned for a cobalt background */
+/* "Cobalt signal": teal / AWS amber / rose, tuned for a cobalt background */
 .card .bar.ok>i{background:linear-gradient(90deg,#14B8A6,#5EEAD4);box-shadow:0 0 10px rgba(94,234,212,.45)}
 .card .bar.warn>i{background:linear-gradient(90deg,#FF9900,#FFC266);box-shadow:0 0 10px rgba(255,170,40,.45)}
 .card .bar.bad>i{background:linear-gradient(90deg,#F43F5E,#FF8FA3);box-shadow:0 0 10px rgba(255,100,130,.45)}
-/* Option B "All white": white fills, status shown by a small coloured end-cap */
-html[data-bars="white"] .card .bar>i{background:#fff;box-shadow:0 0 10px rgba(255,255,255,.35)}
-html[data-bars="white"] .card .bar.ok>i::after,html[data-bars="white"] .card .bar.warn>i::after,html[data-bars="white"] .card .bar.bad>i::after{content:"";position:absolute;right:0;top:0;bottom:0;width:10px;border-radius:99px}
-html[data-bars="white"] .card .bar.ok>i::after{background:#2DD4BF}
-html[data-bars="white"] .card .bar.warn>i::after{background:#FF9900}
-html[data-bars="white"] .card .bar.bad>i::after{background:#F43F5E}
-/* small segmented switch used to compare the two bar styles */
-.seg{display:inline-flex;gap:2px;padding:3px;border-radius:99px;background:rgba(6,18,72,.3);border:1px solid rgba(255,255,255,.25)}
-.seg button{border:0;background:transparent;color:#e6edff;font:inherit;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:99px;cursor:pointer;text-shadow:none}
-.seg button.active{background:#fff;color:#173fa8}
 /* solid status markers inside blue boxes (readable, matches the bar palette) */
 .card .pill{background:rgba(255,255,255,.16);color:#fff;font-weight:700;text-shadow:none}
 .card .pill.ok{background:#14B8A6;color:#fff;border-color:rgba(255,255,255,.35)}
